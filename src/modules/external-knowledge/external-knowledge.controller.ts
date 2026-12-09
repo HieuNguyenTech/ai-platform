@@ -1,0 +1,73 @@
+import { BadRequestException, Body, Controller, HttpCode, NotFoundException, Post, Req, UseGuards } from '@nestjs/common';
+import { ArticleFilters } from '../articles/articles.service';
+import { CollectionKeyGuard, DifyKeyGuard } from '../auth/key.guards';
+import { CollectionsService } from '../collections/collections.service';
+import { SearchService } from '../search/search.service';
+
+/** Cùng nguyên tắc với MCP: quyền xem do hệ thống ép, không nhận từ request. */
+const VISIBILITIES = ['public'];
+
+/**
+ * External Knowledge API của Dify: Dify gọi `POST {API Endpoint}/retrieval`
+ * với `Authorization: Bearer <API Key>` (dùng chung MCP_API_KEY).
+ *
+ * `knowledge_id` là slug của collection (mỗi chatbot một collection), hoặc `all` để tìm toàn kho.
+ */
+@Controller()
+export class ExternalKnowledgeController {
+  constructor(
+    private readonly search: SearchService,
+    private readonly collections: CollectionsService,
+  ) {}
+
+  /** Cách cũ: một link chung + khóa chung, chọn kho bằng knowledge_id. */
+  @Post('retrieval')
+  @UseGuards(DifyKeyGuard)
+  @HttpCode(200)
+  async retrieval(@Body() body: any) {
+    const query = typeof body?.query === 'string' ? body.query.trim() : '';
+    // Dify chỉ coi là lỗi khi HTTP status khác 200, nên lỗi phải trả status thật.
+    if (!query) throw new BadRequestException({ error_code: 400, error_msg: 'query is required' });
+
+    const filters = await this.collections.resolve(String(body?.knowledge_id ?? ''));
+    if (!filters) throw new NotFoundException({ error_code: 2001, error_msg: 'Knowledge base not found' });
+
+    return this.run(query, filters, body);
+  }
+
+  /**
+   * Mỗi chatbot một link + một khóa riêng: Dify điền API Endpoint = `http://host:3100/api/v1/kb/<slug>`.
+   * Phạm vi tìm kiếm do collection quyết định; `knowledge_id` Dify gửi lên bị bỏ qua.
+   */
+  @Post('api/v1/kb/:slug/retrieval')
+  @UseGuards(CollectionKeyGuard)
+  @HttpCode(200)
+  async collectionRetrieval(@Req() req: { collectionRules: ArticleFilters }, @Body() body: any) {
+    const query = typeof body?.query === 'string' ? body.query.trim() : '';
+    if (!query) throw new BadRequestException({ error_code: 400, error_msg: 'query is required' });
+    return this.run(query, req.collectionRules, body);
+  }
+
+  private async run(query: string, filters: ArticleFilters, body: any) {
+    const topK = Math.min(Math.max(Number(body?.retrieval_setting?.top_k) || 5, 1), 20);
+    const threshold = Number(body?.retrieval_setting?.score_threshold) || 0;
+    const hits = await this.search.search(query, topK, filters, VISIBILITIES);
+    return {
+      records: hits
+        .filter((h) => h.similarity >= threshold)
+        .map((h) => ({
+          content: h.content,
+          score: h.similarity, // RRF score quá nhỏ để so với ngưỡng của Dify nên dùng cosine similarity
+          title: h.heading ? `${h.title} - ${h.heading}` : h.title,
+          metadata: {
+            path: h.url ?? `article:${h.articleId}`,
+            description: h.title,
+            articleId: h.articleId,
+            language: h.language,
+            category: h.category,
+            updatedAt: h.updatedAt,
+          },
+        })),
+    };
+  }
+}

@@ -1,0 +1,138 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
+import { Pool } from 'pg';
+import { getConfig } from '../../common/config';
+import { InjectPool } from '../../db/db.module';
+import { AdminKeyGuard } from '../auth/key.guards';
+import { SourcesService } from '../auth/sources.service';
+import { CollectionsService, parseRules } from '../collections/collections.service';
+
+@Controller('api/v1/admin')
+@UseGuards(AdminKeyGuard)
+export class AdminController {
+  constructor(
+    @InjectPool() private readonly pool: Pool,
+    private readonly sources: SourcesService,
+    private readonly collections: CollectionsService,
+  ) {}
+
+  /** Tạo source mới. Secret chỉ hiển thị đúng một lần ở response này. */
+  @Post('sources')
+  async createSource(@Body() body: any) {
+    const { sourceId, name, allowedTypes } = body ?? {};
+    if (typeof sourceId !== 'string' || !/^[a-z0-9][a-z0-9_-]{1,99}$/.test(sourceId)) {
+      throw new BadRequestException('sourceId must match [a-z0-9_-], 2-100 chars');
+    }
+    if (typeof name !== 'string' || !name.trim()) throw new BadRequestException('name is required');
+    if (allowedTypes !== undefined && !(Array.isArray(allowedTypes) && allowedTypes.every((t) => typeof t === 'string'))) {
+      throw new BadRequestException('allowedTypes must be string[]');
+    }
+    try {
+      return await this.sources.create(sourceId, name, allowedTypes ?? []);
+    } catch (e: any) {
+      if (e?.code === '23505') throw new BadRequestException('sourceId already exists');
+      throw e;
+    }
+  }
+
+  @Get('sources')
+  listSources() {
+    return this.sources.list();
+  }
+
+  /** Tạo/sửa collection (một kho cho một chatbot). `slug` là Knowledge ID nhập trong Dify. */
+  @Put('collections/:slug')
+  async putCollection(@Param('slug') slug: string, @Body() body: any) {
+    if (!/^[a-z0-9][a-z0-9_-]{1,99}$/.test(slug) || slug === 'all') {
+      throw new BadRequestException('slug must match [a-z0-9_-], 2-100 chars, and not be "all"');
+    }
+    if (typeof body?.name !== 'string' || !body.name.trim()) throw new BadRequestException('name is required');
+    const rules = parseRules(body.rules);
+    // An toàn mặc định: luật rỗng = đọc toàn bộ dữ liệu của mọi nguồn, nên phải chủ động xác nhận.
+    if (!Object.keys(rules).length && body.allowAll !== true) {
+      throw new BadRequestException('rules is empty: this collection would read ALL data. Add rules, or pass "allowAll": true to confirm.');
+    }
+    const saved = await this.collections.upsert(slug, body.name, rules);
+    return {
+      ...saved,
+      matchingArticles: await this.collections.count(rules),
+      // Dify: API Endpoint = <host>/api/v1/kb/<slug>, API Key = apiKey (chỉ hiện khi tạo mới)
+      difyEndpointPath: `/api/v1/kb/${slug}`,
+    };
+  }
+
+  /** Cấp khóa mới cho collection (khóa cũ mất hiệu lực ngay). */
+  @Post('collections/:slug/rotate-key')
+  async rotateKey(@Param('slug') slug: string) {
+    const apiKey = await this.collections.rotateKey(slug);
+    if (!apiKey) throw new NotFoundException();
+    return { slug, apiKey };
+  }
+
+  @Get('collections')
+  async listCollections() {
+    const list = await this.collections.list();
+    return Promise.all(list.map(async (c) => ({ ...c, matchingArticles: await this.collections.count(c.rules) })));
+  }
+
+  @Delete('collections/:slug')
+  async deleteCollection(@Param('slug') slug: string) {
+    if (!(await this.collections.remove(slug))) throw new NotFoundException();
+    return { success: true };
+  }
+
+  @Get('status')
+  async status() {
+    const [articles, jobs, perSource] = await Promise.all([
+      this.pool.query(`SELECT status, COUNT(*)::int AS count FROM articles GROUP BY status`),
+      this.pool.query(`SELECT status, COUNT(*)::int AS count FROM ingestion_jobs GROUP BY status`),
+      this.pool.query(
+        `SELECT source_id AS "sourceId", status, COUNT(*)::int AS count, MAX(updated_at) AS "lastUpdated"
+           FROM articles GROUP BY source_id, status ORDER BY source_id`,
+      ),
+    ]);
+    return { articles: articles.rows, jobs: jobs.rows, perSource: perSource.rows };
+  }
+
+  @Get('jobs/:id')
+  async job(@Param('id') id: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new BadRequestException('invalid job id');
+    const { rows } = await this.pool.query(`SELECT * FROM ingestion_jobs WHERE id=$1`, [id]);
+    if (!rows[0]) throw new NotFoundException();
+    return rows[0];
+  }
+
+  @Get('jobs-failed')
+  async failedJobs() {
+    const { rows } = await this.pool.query(
+      `SELECT id, article_id, source_id, external_id, attempts, error_message, created_at
+         FROM ingestion_jobs WHERE status='failed' ORDER BY created_at DESC LIMIT 100`,
+    );
+    return rows;
+  }
+
+  /** Xếp lại hàng đợi: bài có pipeline_version cũ, bài failed. Gọi sau khi đổi PIPELINE_VERSION. */
+  @Post('reindex')
+  async reindex() {
+    const cfg = getConfig();
+    const { rowCount } = await this.pool.query(
+      `INSERT INTO ingestion_jobs (id, article_id, source_id, external_id, operation, source_version)
+       SELECT gen_random_uuid(), a.id, a.source_id, a.external_id, 'reindex', a.source_version
+         FROM articles a
+        WHERE a.status <> 'deleted' AND (a.pipeline_version <> $1 OR a.status = 'failed')
+          AND NOT EXISTS (SELECT 1 FROM ingestion_jobs j WHERE j.article_id = a.id AND j.status IN ('pending','processing'))`,
+      [cfg.pipelineVersion],
+    );
+    return { queued: rowCount };
+  }
+}

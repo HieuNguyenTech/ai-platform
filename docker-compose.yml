@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: gst
+      POSTGRES_PASSWORD: gst
+      POSTGRES_DB: gst_ai
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  # Embedding mã nguồn mở chạy tại máy (Hugging Face Text Embeddings Inference), API tương thích OpenAI.
+  # Lần đầu tải model BAAI/bge-m3 (~2.3GB) rồi cache trong volume. Cần ~4GB RAM cho container; --max-batch-tokens thấp để khỏi OOM. Có GPU thì dùng image "...:1.8" (CUDA).
+  embeddings:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
+    command: --model-id BAAI/bge-m3 --auto-truncate --max-client-batch-size 32 --max-batch-tokens 4096 --max-concurrent-requests 8
+    ports:
+      - "8080:80"
+    volumes:
+      - embeddings_cache:/data
+    profiles: ["embeddings"]
+
+volumes:
+  pgdata:
+  embeddings_cache:

@@ -1,0 +1,101 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { Pool } from 'pg';
+import { safeEqual, sha256 } from '../../common/text';
+import { InjectPool } from '../../db/db.module';
+import { ArticleFilters } from '../articles/articles.service';
+
+const FIELDS = ['languages', 'categories', 'sourceTypes', 'sourceIds', 'tags'] as const;
+
+/** Kiểm tra và chuẩn hóa rules do admin gửi. */
+export function parseRules(input: unknown): ArticleFilters {
+  if (input === undefined || input === null) return {};
+  if (typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('rules must be an object');
+  const out: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (!(FIELDS as readonly string[]).includes(k)) throw new BadRequestException(`Unknown rule "${k}"`);
+    if (!Array.isArray(v) || !v.every((x) => typeof x === 'string' && x)) {
+      throw new BadRequestException(`rules.${k} must be string[]`);
+    }
+    if (v.length) out[k] = v;
+  }
+  return out;
+}
+
+@Injectable()
+export class CollectionsService {
+  constructor(@InjectPool() private readonly pool: Pool) {}
+
+  /** `all` = toàn bộ kho; còn lại là slug của collection. Trả null nếu không tồn tại. */
+  async resolve(slug: string): Promise<ArticleFilters | null> {
+    if (slug === 'all') return {};
+    const { rows } = await this.pool.query(`SELECT rules FROM collections WHERE slug=$1`, [slug]);
+    return rows[0]?.rules ?? null;
+  }
+
+  async list() {
+    const { rows } = await this.pool.query(
+      `SELECT slug, name, rules, created_at AS "createdAt", updated_at AS "updatedAt" FROM collections ORDER BY id`,
+    );
+    return rows;
+  }
+
+  /** Tạo mới thì sinh khóa (trả về đúng một lần); sửa thì giữ nguyên khóa cũ. */
+  async upsert(slug: string, name: string, rules: ArticleFilters) {
+    const existing = (await this.pool.query(`SELECT 1 FROM collections WHERE slug=$1`, [slug])).rowCount;
+    if (existing) {
+      const { rows } = await this.pool.query(
+        `UPDATE collections SET name=$2, rules=$3, updated_at=NOW() WHERE slug=$1 RETURNING slug, name, rules`,
+        [slug, name, rules],
+      );
+      return { ...rows[0], created: false };
+    }
+    const apiKey = this.newKey();
+    const { rows } = await this.pool.query(
+      `INSERT INTO collections (slug, name, rules, api_key_hash) VALUES ($1,$2,$3,$4) RETURNING slug, name, rules`,
+      [slug, name, rules, sha256(apiKey)],
+    );
+    return { ...rows[0], created: true, apiKey };
+  }
+
+  /** Cấp khóa mới (khóa cũ mất hiệu lực ngay). Trả null nếu collection không tồn tại. */
+  async rotateKey(slug: string): Promise<string | null> {
+    const apiKey = this.newKey();
+    const { rowCount } = await this.pool.query(
+      `UPDATE collections SET api_key_hash=$2, updated_at=NOW() WHERE slug=$1`,
+      [slug, sha256(apiKey)],
+    );
+    return rowCount ? apiKey : null;
+  }
+
+  /** Kiểm tra khóa của collection; đúng thì trả luật lọc, sai hoặc không tồn tại thì null (không phân biệt). */
+  async verifyKey(slug: string, key: string): Promise<ArticleFilters | null> {
+    const { rows } = await this.pool.query(`SELECT rules, api_key_hash FROM collections WHERE slug=$1`, [slug]);
+    const row = rows[0];
+    if (!row?.api_key_hash || !safeEqual(row.api_key_hash, sha256(key))) return null;
+    return row.rules;
+  }
+
+  private newKey() {
+    return 'kb_' + randomBytes(24).toString('hex');
+  }
+
+  async remove(slug: string) {
+    const { rowCount } = await this.pool.query(`DELETE FROM collections WHERE slug=$1`, [slug]);
+    return (rowCount ?? 0) > 0;
+  }
+
+  /** Số bài đang khớp luật, để admin kiểm tra collection có đúng ý không. */
+  async count(rules: ArticleFilters) {
+    const n = (a?: string[]) => (a && a.length ? a : null);
+    const { rows } = await this.pool.query(
+      `SELECT COUNT(*)::int AS articles FROM articles
+        WHERE status='indexed' AND visibility='public'
+          AND ($1::text[] IS NULL OR language = ANY($1)) AND ($2::text[] IS NULL OR category = ANY($2))
+          AND ($3::text[] IS NULL OR source_type = ANY($3)) AND ($4::text[] IS NULL OR source_id = ANY($4))
+          AND ($5::text[] IS NULL OR metadata->'tags' ?| $5)`,
+      [n(rules.languages), n(rules.categories), n(rules.sourceTypes), n(rules.sourceIds), n(rules.tags)],
+    );
+    return rows[0].articles as number;
+  }
+}

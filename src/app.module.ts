@@ -1,0 +1,16 @@
+import { Module } from '@nestjs/common';
+import { DbModule } from './db/db.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { ArticlesModule } from './modules/articles/articles.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { CollectionsModule } from './modules/collections/collections.module';
+import { ContentViewModule } from './modules/content-view/content-view.module';
+import { ExternalKnowledgeModule } from './modules/external-knowledge/external-knowledge.module';
+import { IngestionModule } from './modules/ingestion/ingestion.module';
+import { McpModule } from './modules/mcp/mcp.module';
+import { SearchModule } from './modules/search/search.module';
+
+@Module({
+  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule],
+})
+export class AppModule {}
