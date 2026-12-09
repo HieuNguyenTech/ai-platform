@@ -1,3 +1,4 @@
+import { LegacyRetrievalBodyDto, RetrievalBodyDto } from '../../common/dto';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { BadRequestException, Body, Controller, HttpCode, NotFoundException, Post, Req, UseGuards } from '@nestjs/common';
 import { ArticleFilters } from '../articles/articles.service';
@@ -27,7 +28,7 @@ export class ExternalKnowledgeController {
   @Post('retrieval')
   @UseGuards(DifyKeyGuard)
   @HttpCode(200)
-  async retrieval(@Body() body: any) {
+  async retrieval(@Body() body: LegacyRetrievalBodyDto) {
     const query = typeof body?.query === 'string' ? body.query.trim() : '';
     // Dify chỉ coi là lỗi khi HTTP status khác 200, nên lỗi phải trả status thật.
     if (!query) throw new BadRequestException({ error_code: 400, error_msg: 'query is required' });
@@ -45,7 +46,7 @@ export class ExternalKnowledgeController {
   @Post('api/v1/kb/:slug/retrieval')
   @UseGuards(CollectionKeyGuard)
   @HttpCode(200)
-  async collectionRetrieval(@Req() req: { collectionRules: ArticleFilters }, @Body() body: any) {
+  async collectionRetrieval(@Req() req: { collectionRules: ArticleFilters }, @Body() body: RetrievalBodyDto) {
     const query = typeof body?.query === 'string' ? body.query.trim() : '';
     if (!query) throw new BadRequestException({ error_code: 400, error_msg: 'query is required' });
     return this.run(query, req.collectionRules, body);

@@ -1,3 +1,4 @@
+import { SearchPreviewDto } from '../../common/dto';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ArticleFilters } from '../articles/articles.service';
@@ -74,7 +75,7 @@ export class CollectionViewController {
   /** Gõ thử một câu hỏi: xem chatbot sẽ lấy đoạn nào, điểm bao nhiêu, thuộc bài nào. */
   @Post('search-preview')
   @HttpCode(200)
-  async preview(@Req() req: { collectionRules: ArticleFilters }, @Body() body: any) {
+  async preview(@Req() req: { collectionRules: ArticleFilters }, @Body() body: SearchPreviewDto) {
     const query = typeof body?.query === 'string' ? body.query.trim() : '';
     if (!query || query.length > 500) throw new BadRequestException('query is required (max 500 chars)');
     const topK = Math.min(Math.max(Number(body?.topK) || 5, 1), 10);

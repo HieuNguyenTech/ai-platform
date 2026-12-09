@@ -1,3 +1,4 @@
+import { IngestBodyDto } from '../../common/dto';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import {
   BadRequestException,
@@ -28,7 +29,7 @@ export class IngestionController {
 
   @Post('articles')
   @HttpCode(202)
-  async ingest(@Req() req: { source: Source }, @Body() body: any) {
+  async ingest(@Req() req: { source: Source }, @Body() body: IngestBodyDto) {
     const { sourceId, sourceType, items } = body ?? {};
     if (sourceId !== req.source.source_id) throw new BadRequestException('sourceId does not match X-Source-Id');
     if (typeof sourceType !== 'string' || !sourceType) throw new BadRequestException('sourceType is required');

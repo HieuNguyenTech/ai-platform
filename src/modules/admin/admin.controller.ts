@@ -1,3 +1,4 @@
+import { CreateSourceDto, PutCollectionDto } from '../../common/dto';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import {
   BadRequestException,
@@ -31,7 +32,7 @@ export class AdminController {
 
   /** Tạo source mới. Secret chỉ hiển thị đúng một lần ở response này. */
   @Post('sources')
-  async createSource(@Body() body: any) {
+  async createSource(@Body() body: CreateSourceDto) {
     const { sourceId, name, allowedTypes } = body ?? {};
     if (typeof sourceId !== 'string' || !/^[a-z0-9][a-z0-9_-]{1,99}$/.test(sourceId)) {
       throw new BadRequestException('sourceId must match [a-z0-9_-], 2-100 chars');
@@ -55,7 +56,7 @@ export class AdminController {
 
   /** Tạo/sửa collection (một kho cho một chatbot). `slug` là Knowledge ID nhập trong Dify. */
   @Put('collections/:slug')
-  async putCollection(@Param('slug') slug: string, @Body() body: any) {
+  async putCollection(@Param('slug') slug: string, @Body() body: PutCollectionDto) {
     if (!/^[a-z0-9][a-z0-9_-]{1,99}$/.test(slug) || slug === 'all') {
       throw new BadRequestException('slug must match [a-z0-9_-], 2-100 chars, and not be "all"');
     }
