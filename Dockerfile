@@ -17,4 +17,4 @@ COPY --from=build /app/dist ./dist
 COPY migrations ./migrations
 EXPOSE 3100
 USER node
-CMD ["node", "dist/main.js"]
+CMD ["sh", "-c", "node dist/db/migrate.js && node dist/main.js"]

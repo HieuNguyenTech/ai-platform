@@ -139,5 +139,5 @@ cp .env.example .env     # đổi ADMIN_API_KEY, MCP_API_KEY (DATABASE_URL và E
 docker compose --profile embeddings up -d --build
 ```
 
-Cập nhật phiên bản mới: `git pull && docker compose up -d --build app`. Migration tự chạy khi app khởi động.
+Cập nhật phiên bản mới: `git pull && docker compose up -d --build app`. Container tự chạy migration (`node dist/db/migrate.js`) mỗi lần khởi động rồi mới bật app; migration đã áp dụng thì bỏ qua.
 Nếu embedding chạy ở máy/URL khác, đặt `EMBEDDING_BASE_URL_DOCKER` trong `.env`.
