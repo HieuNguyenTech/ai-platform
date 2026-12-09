@@ -1,3 +1,4 @@
+import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import {
   BadRequestException,
   Body,
@@ -17,6 +18,8 @@ import { AdminKeyGuard } from '../auth/key.guards';
 import { SourcesService } from '../auth/sources.service';
 import { CollectionsService, parseRules } from '../collections/collections.service';
 
+@ApiTags('Admin')
+@ApiSecurity('admin-key')
 @Controller('api/v1/admin')
 @UseGuards(AdminKeyGuard)
 export class AdminController {

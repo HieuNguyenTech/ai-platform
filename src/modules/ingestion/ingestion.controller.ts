@@ -1,3 +1,4 @@
+import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import {
   BadRequestException,
   Body,
@@ -15,6 +16,11 @@ import { HmacGuard } from '../auth/hmac.guard';
 import { Source } from '../auth/sources.service';
 import { IngestionService } from './ingestion.service';
 
+@ApiTags('Ingest (HMAC)')
+@ApiSecurity('hmac-source-id')
+@ApiSecurity('hmac-timestamp')
+@ApiSecurity('hmac-nonce')
+@ApiSecurity('hmac-signature')
 @Controller('api/v1/ingest')
 @UseGuards(HmacGuard)
 export class IngestionController {

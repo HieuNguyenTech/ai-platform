@@ -1,3 +1,4 @@
+import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { BadRequestException, Body, Controller, HttpCode, NotFoundException, Post, Req, UseGuards } from '@nestjs/common';
 import { ArticleFilters } from '../articles/articles.service';
 import { CollectionKeyGuard, DifyKeyGuard } from '../auth/key.guards';
@@ -13,6 +14,8 @@ const VISIBILITIES = ['public'];
  *
  * `knowledge_id` là slug của collection (mỗi chatbot một collection), hoặc `all` để tìm toàn kho.
  */
+@ApiTags('Dify External Knowledge')
+@ApiSecurity('bearer-key')
 @Controller()
 export class ExternalKnowledgeController {
   constructor(

@@ -1,3 +1,4 @@
+import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ArticleFilters } from '../articles/articles.service';
 import { CollectionKeyGuard } from '../auth/key.guards';
@@ -7,6 +8,11 @@ import { SearchService } from '../search/search.service';
 import { ContentViewService } from './content-view.service';
 
 /** Đối tác xem dữ liệu của chính source mình (xác thực HMAC như API đẩy). */
+@ApiTags('Content view (HMAC)')
+@ApiSecurity('hmac-source-id')
+@ApiSecurity('hmac-timestamp')
+@ApiSecurity('hmac-nonce')
+@ApiSecurity('hmac-signature')
 @Controller('api/v1/ingest')
 @UseGuards(HmacGuard)
 export class SourceViewController {
@@ -50,6 +56,8 @@ export class SourceViewController {
 }
 
 /** Người quản lý chatbot xem chatbot đọc được gì và thử truy vấn (xác thực bằng khóa của collection). */
+@ApiTags('Content view (collection key)')
+@ApiSecurity('bearer-key')
 @Controller('api/v1/kb/:slug')
 @UseGuards(CollectionKeyGuard)
 export class CollectionViewController {

@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { setupSwagger } from './swagger';
 import { getConfig, loadEnv } from './common/config';
 
 async function bootstrap() {
@@ -17,6 +18,7 @@ async function bootstrap() {
     { rawBody: true }, // HMAC cần body gốc
   );
   app.enableShutdownHooks();
+  setupSwagger(app);
 
   if (process.argv.includes('--worker')) {
     await app.init();

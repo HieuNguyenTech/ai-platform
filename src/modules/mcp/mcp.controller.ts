@@ -1,3 +1,4 @@
+import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Controller, Get, Delete, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
@@ -23,6 +24,8 @@ const one = (p: { language?: string; category?: string; sourceType?: string }): 
 const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] });
 
 /** MCP chỉ là lớp mỏng: tool gọi thẳng service, không chứa nghiệp vụ hay query DB. */
+@ApiTags('MCP')
+@ApiSecurity('bearer-key')
 @Controller('api/v1/mcp-server')
 @UseGuards(McpKeyGuard)
 export class McpController {

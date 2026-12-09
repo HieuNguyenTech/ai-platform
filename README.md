@@ -127,3 +127,7 @@ Xóa bài: `DELETE /api/v1/ingest/articles/:id?sourceType=article&version=<n>[&l
 
 - Nonce chống replay (hiện chỉ có cửa sổ timestamp), phân quyền theo người dùng (hiện MCP ép `visibility=public`), rerank, test tự động.
 - Đổi model/chunking: tăng `PIPELINE_VERSION` rồi `POST /api/v1/admin/reindex`. Đổi số chiều vector cần DB mới (hoặc migration riêng).
+
+## Swagger
+
+Swagger UI: `GET /docs`, OpenAPI JSON: `GET /docs-json`. Tắt bằng `SWAGGER_ENABLED=false` (hoặc chặn ở reverse proxy). Nhóm API dùng HMAC không thử trực tiếp được trên UI vì cần ký theo từng request.
