@@ -5,10 +5,25 @@ services:
       POSTGRES_USER: gst
       POSTGRES_PASSWORD: gst
       POSTGRES_DB: gst_ai
+    restart: unless-stopped
     ports:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+
+  # API + worker của platform. Chạy: docker compose up -d --build   (kèm embeddings: --profile embeddings)
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Ghi đè cho mạng nội bộ của compose (không dùng localhost trong container)
+      DATABASE_URL: postgres://gst:gst@postgres:5432/gst_ai
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL_DOCKER:-http://embeddings:80/v1}
+    ports:
+      - "3100:3100"
+    depends_on:
+      - postgres
 
   # Embedding mã nguồn mở chạy tại máy (Hugging Face Text Embeddings Inference), API tương thích OpenAI.
   # Lần đầu tải model BAAI/bge-m3 (~2.3GB) rồi cache trong volume. Cần ~4GB RAM cho container; --max-batch-tokens thấp để khỏi OOM. Có GPU thì dùng image "...:1.8" (CUDA).

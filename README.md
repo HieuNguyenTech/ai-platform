@@ -131,3 +131,13 @@ Xóa bài: `DELETE /api/v1/ingest/articles/:id?sourceType=article&version=<n>[&l
 ## Swagger
 
 Swagger UI: `GET /docs`, OpenAPI JSON: `GET /docs-json`. Tắt bằng `SWAGGER_ENABLED=false` (hoặc chặn ở reverse proxy). Nhóm API dùng HMAC không thử trực tiếp được trên UI vì cần ký theo từng request.
+
+## Chạy bằng Docker (khuyên dùng trên VPS)
+
+```
+cp .env.example .env     # đổi ADMIN_API_KEY, MCP_API_KEY (DATABASE_URL và EMBEDDING_BASE_URL trong container tự ghi đè)
+docker compose --profile embeddings up -d --build
+```
+
+Cập nhật phiên bản mới: `git pull && docker compose up -d --build app`. Migration tự chạy khi app khởi động.
+Nếu embedding chạy ở máy/URL khác, đặt `EMBEDDING_BASE_URL_DOCKER` trong `.env`.
