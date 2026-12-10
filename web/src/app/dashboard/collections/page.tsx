@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/admin/page-header';
+import { ChatSettingsDialog } from '@/components/admin/chat-settings-dialog';
 import { SecretDialog } from '@/components/admin/secret-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -61,6 +62,7 @@ export default function CollectionsPage() {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<Collection | null>(null);
   const [secret, setSecret] = useState<{ key: string; slug: string } | null>(null);
+  const [chatSlug, setChatSlug] = useState<string | null>(null);
   const list = useQuery({ queryKey: ['collections'], queryFn: () => api<Collection[]>('collections') });
   const refresh = () => qc.invalidateQueries({ queryKey: ['collections'] });
 
@@ -108,6 +110,7 @@ export default function CollectionsPage() {
                 <TableHead>Slug</TableHead>
                 <TableHead>Tên</TableHead>
                 <TableHead>Luật lọc</TableHead>
+                <TableHead>Chat</TableHead>
                 <TableHead className='text-right'>Số bài khớp</TableHead>
                 <TableHead>Cập nhật</TableHead>
                 <TableHead />
@@ -116,12 +119,12 @@ export default function CollectionsPage() {
             <TableBody>
               {list.isLoading && (
                 <TableRow>
-                  <TableCell colSpan={6} className='text-muted-foreground text-center'>Đang tải…</TableCell>
+                  <TableCell colSpan={7} className='text-muted-foreground text-center'>Đang tải…</TableCell>
                 </TableRow>
               )}
               {list.data?.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className='text-muted-foreground text-center'>Chưa có chatbot nào</TableCell>
+                  <TableCell colSpan={7} className='text-muted-foreground text-center'>Chưa có chatbot nào</TableCell>
                 </TableRow>
               )}
               {list.data?.map((c) => (
@@ -129,10 +132,14 @@ export default function CollectionsPage() {
                   <TableCell className='font-mono text-sm'>{c.slug}</TableCell>
                   <TableCell>{c.name}</TableCell>
                   <TableCell><RulesSummary rules={c.rules} /></TableCell>
+                  <TableCell>
+                    <Badge variant={c.chatEnabled ? 'default' : 'outline'}>{c.chatEnabled ? 'Đang bật' : 'Tắt'}</Badge>
+                  </TableCell>
                   <TableCell className='text-right tabular-nums'>{c.matchingArticles}</TableCell>
                   <TableCell>{formatDate(c.updatedAt)}</TableCell>
                   <TableCell>
                     <div className='flex justify-end gap-2'>
+                      <Button size='sm' onClick={() => setChatSlug(c.slug)}>Chat & nhúng</Button>
                       <Button size='sm' variant='outline' onClick={() => setEditing({ mode: 'edit', item: c })}>Sửa</Button>
                       <Button
                         size='sm'
@@ -242,6 +249,7 @@ export default function CollectionsPage() {
           )
         }
       />
+      <ChatSettingsDialog slug={chatSlug} onClose={() => setChatSlug(null)} />
     </>
   );
 }

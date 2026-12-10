@@ -1,0 +1,233 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpException,
+  NotFoundException,
+  Param,
+  Post,
+  Put,
+  Query,
+  Req,
+  Res,
+  ServiceUnavailableException,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBody, ApiExcludeEndpoint, ApiHeader, ApiProperty, ApiPropertyOptional, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { getConfig } from '../../common/config';
+import { corsHeaders } from '../../common/cors';
+import { AdminKeyGuard } from '../auth/key.guards';
+import { CollectionsService } from '../collections/collections.service';
+import { ChatSettingsInput, ChatSettingsService, originAllowed } from './chat-settings.service';
+import { ChatEvent, ChatService } from './chat.service';
+import { RateLimiter } from './rate-limiter';
+
+class ChatBodyDto {
+  @ApiProperty({ example: 'Khi nào nên gieo mạ vụ xuân?' }) message!: string;
+  @ApiPropertyOptional({ description: 'conversationId nhận ở sự kiện start/done của lượt trước; bỏ trống = hội thoại mới' })
+  conversationId?: string;
+  @ApiPropertyOptional({ example: 'user-123', description: 'Mã người dùng phía bạn (tách lịch sử hội thoại theo người)' })
+  user?: string;
+  @ApiPropertyOptional({ example: true, description: 'true (mặc định) = SSE; false = trả JSON một lần' }) stream?: boolean;
+}
+
+class WidgetDto {
+  @ApiPropertyOptional({ example: 'Trợ lý GST' }) title?: string;
+  @ApiPropertyOptional({ example: 'Xin chào! Tôi có thể giúp gì cho bạn?' }) greeting?: string;
+  @ApiPropertyOptional({ example: 'Nhập câu hỏi…' }) placeholder?: string;
+  @ApiPropertyOptional({ example: '#16a34a' }) color?: string;
+  @ApiPropertyOptional({ enum: ['right', 'left'] }) position?: 'right' | 'left';
+}
+
+class ChatSettingsDto {
+  @ApiPropertyOptional({ example: true }) enabled?: boolean;
+  @ApiPropertyOptional({ example: 'app-xxxxxxxx', description: 'Khóa API của app Dify. null/"" = xóa, bỏ trống = giữ nguyên' })
+  difyAppKey?: string | null;
+  @ApiPropertyOptional({ type: [String], example: ['https://gst.vn', 'https://*.gst.vn'] }) allowedOrigins?: string[];
+  @ApiPropertyOptional({ type: WidgetDto }) widget?: WidgetDto;
+}
+
+const USER_RE = /^[A-Za-z0-9_.:@-]{1,200}$/;
+const WIDGET_JS_PATH = join(__dirname, '..', '..', '..', 'public', 'widget.js');
+
+function header(req: FastifyRequest, name: string): string | undefined {
+  const v = req.headers[name];
+  return Array.isArray(v) ? v[0] : v;
+}
+
+@ApiTags('Chat')
+@Controller()
+export class ChatController {
+  private readonly limiter = new RateLimiter(getConfig().chatRateLimitPerMin);
+  private widgetJs?: string;
+
+  constructor(
+    private readonly settings: ChatSettingsService,
+    private readonly chatService: ChatService,
+    private readonly collections: CollectionsService,
+  ) {}
+
+  /** Xác thực: khóa bí mật của collection (server gọi) hoặc khóa công khai + Origin hợp lệ (widget). */
+  private async authorize(slug: string, req: FastifyRequest) {
+    const rt = await this.settings.runtime(slug);
+    if (!rt) throw new NotFoundException('Chatbot không tồn tại');
+    const origin = header(req, 'origin');
+    const auth = header(req, 'authorization');
+    let channel: 'api' | 'widget';
+    if (auth?.startsWith('Bearer ')) {
+      if (!(await this.collections.verifyKey(slug, auth.slice(7)))) throw new UnauthorizedException('Khóa không hợp lệ');
+      channel = 'api';
+    } else {
+      const pk = header(req, 'x-widget-key');
+      if (!pk || pk !== rt.publicKey) throw new UnauthorizedException('Khóa không hợp lệ');
+      if (!originAllowed(origin, rt.allowedOrigins)) throw new UnauthorizedException('Trang web này chưa được phép nhúng chatbot');
+      channel = 'widget';
+    }
+    return { rt, channel, origin };
+  }
+
+  @Get('api/v1/chat/:slug/config')
+  @ApiHeader({ name: 'X-Widget-Key', required: true })
+  async config(@Param('slug') slug: string, @Req() req: FastifyRequest) {
+    const { rt } = await this.authorize(slug, req);
+    if (!rt.chatEnabled) throw new ServiceUnavailableException('Chatbot chưa được bật');
+    return { slug, title: rt.widget.title ?? rt.name, ...rt.widget };
+  }
+
+  @Post('api/v1/chat/:slug')
+  @ApiBody({ type: ChatBodyDto })
+  @ApiHeader({ name: 'X-Widget-Key', required: false, description: 'Widget: khóa công khai pk_… (kèm Origin hợp lệ)' })
+  @ApiSecurity('bearer')
+  async chat(
+    @Param('slug') slug: string,
+    @Body() body: ChatBodyDto,
+    @Req() req: FastifyRequest,
+    @Res() reply: FastifyReply,
+  ) {
+    const cfg = getConfig();
+    const { rt, channel, origin } = await this.authorize(slug, req);
+    if (!rt.chatEnabled || !rt.difyAppKey) throw new ServiceUnavailableException('Chatbot chưa được bật');
+    if (!cfg.difyBaseUrl) throw new ServiceUnavailableException('DIFY_BASE_URL chưa được cấu hình');
+    const message = typeof body?.message === 'string' ? body.message.trim() : '';
+    if (!message) throw new BadRequestException('message is required');
+    if (message.length > cfg.chatMaxQueryChars) throw new BadRequestException(`message dài quá ${cfg.chatMaxQueryChars} ký tự`);
+    const user = body.user === undefined ? channel : String(body.user);
+    if (!USER_RE.test(user)) throw new BadRequestException('user must match [A-Za-z0-9_.:@-], <= 200 chars');
+    if (!this.limiter.take(`${slug}|${req.ip}`)) {
+      throw new HttpException('Bạn gửi quá nhanh, vui lòng đợi một chút.', 429);
+    }
+
+    const abort = new AbortController();
+    const events = this.chatService.chat(
+      {
+        slug,
+        difyAppKey: rt.difyAppKey,
+        query: message,
+        conversationId: typeof body.conversationId === 'string' ? body.conversationId : undefined,
+        userRef: user,
+        channel,
+        origin,
+        ip: req.ip,
+      },
+      abort.signal,
+    );
+
+    if (body.stream === false) {
+      let answer = '';
+      let last: ChatEvent | undefined;
+      for await (const ev of events) {
+        if (ev.type === 'delta') answer += ev.text;
+        else if (ev.type === 'replace') answer = ev.text;
+        else last = ev;
+      }
+      if (last?.type === 'error') throw new HttpException(last.message, 502);
+      const done = last as Extract<ChatEvent, { type: 'done' }>;
+      return reply.send({ answer, conversationId: done.conversationId, messageId: done.messageId, usage: done.usage });
+    }
+
+    reply.hijack();
+    const raw = reply.raw;
+    raw.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+      ...corsHeaders(origin),
+    });
+    raw.on('close', () => {
+      if (!raw.writableEnded) abort.abort();
+    });
+    for await (const ev of events) {
+      if (raw.destroyed) break;
+      const { type, ...data } = ev;
+      raw.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    }
+    raw.end();
+  }
+
+  @Get('widget.js')
+  @ApiExcludeEndpoint()
+  @Header('content-type', 'application/javascript; charset=utf-8')
+  @Header('cache-control', 'public, max-age=300')
+  widget() {
+    this.widgetJs ??= readFileSync(WIDGET_JS_PATH, 'utf8');
+    return this.widgetJs;
+  }
+}
+
+@ApiTags('Admin')
+@ApiSecurity('admin-key')
+@Controller('api/v1/admin')
+@UseGuards(AdminKeyGuard)
+export class ChatAdminController {
+  constructor(
+    private readonly settings: ChatSettingsService,
+    private readonly chatService: ChatService,
+  ) {}
+
+  private withSnippet<T extends Parameters<ChatSettingsService['embedSnippet']>[0]>(s: T) {
+    return { ...s, embedSnippet: this.settings.embedSnippet(s), difyConfigured: !!getConfig().difyBaseUrl };
+  }
+
+  @Get('collections/:slug/chat')
+  async get(@Param('slug') slug: string) {
+    return this.withSnippet(await this.settings.get(slug));
+  }
+
+  /** Bật/tắt chat, gắn khóa app Dify, domain được nhúng, giao diện widget. */
+  @Put('collections/:slug/chat')
+  @ApiBody({ type: ChatSettingsDto })
+  async put(@Param('slug') slug: string, @Body() body: ChatSettingsInput) {
+    return this.withSnippet(await this.settings.update(slug, body ?? {}));
+  }
+
+  /** Cấp khóa công khai mới cho widget (đoạn mã nhúng cũ ngừng hoạt động). */
+  @Post('collections/:slug/chat/public-key')
+  async rotate(@Param('slug') slug: string) {
+    return this.withSnippet(await this.settings.rotatePublicKey(slug));
+  }
+
+  @Get('chat/messages')
+  messages(@Query('slug') slug?: string, @Query('limit') limit?: string, @Query('before') before?: string) {
+    const n = Math.min(200, Math.max(1, Number(limit) || 50));
+    if (before && Number.isNaN(Date.parse(before))) throw new BadRequestException('before must be an ISO date');
+    return this.chatService.listMessages(slug, n, before);
+  }
+
+  @Get('chat/conversations/:id')
+  conversation(@Param('id') id: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new BadRequestException('invalid id');
+    return this.chatService.conversation(id);
+  }
+
+  @Get('chat/stats')
+  stats(@Query('slug') slug?: string) {
+    return this.chatService.stats(slug);
+  }
+}

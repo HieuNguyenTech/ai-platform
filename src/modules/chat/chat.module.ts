@@ -1,0 +1,12 @@
+import { Module } from '@nestjs/common';
+import { CollectionsModule } from '../collections/collections.module';
+import { ChatSettingsService } from './chat-settings.service';
+import { ChatAdminController, ChatController } from './chat.controller';
+import { ChatService } from './chat.service';
+
+@Module({
+  imports: [CollectionsModule],
+  controllers: [ChatController, ChatAdminController],
+  providers: [ChatSettingsService, ChatService],
+})
+export class ChatModule {}

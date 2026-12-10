@@ -37,6 +37,7 @@ export type Collection = {
   createdAt: string;
   updatedAt: string;
   matchingArticles: number;
+  chatEnabled: boolean;
 };
 
 export type StatusCount = { status: string; count: number };
@@ -60,3 +61,47 @@ export type FailedJob = {
 export function formatDate(value?: string | null) {
   return value ? new Date(value).toLocaleString('vi-VN') : '—';
 }
+
+export type WidgetConfig = {
+  title?: string;
+  greeting?: string;
+  placeholder?: string;
+  color?: string;
+  position?: 'right' | 'left';
+};
+
+export type ChatSettings = {
+  slug: string;
+  name: string;
+  chatEnabled: boolean;
+  hasDifyKey: boolean;
+  publicKey: string | null;
+  allowedOrigins: string[];
+  widget: WidgetConfig;
+  embedSnippet: string | null;
+  difyConfigured: boolean;
+};
+
+export type ChatMessage = {
+  id: string;
+  conversationId: string;
+  slug: string;
+  query: string;
+  answer: string;
+  status: 'pending' | 'done' | 'error';
+  errorMessage: string | null;
+  totalTokens: number | null;
+  latencyMs: number | null;
+  createdAt: string;
+  channel: 'widget' | 'api';
+  origin: string | null;
+  userRef: string | null;
+};
+
+export type ChatStats = {
+  slug: string;
+  messages: number;
+  errors: number;
+  totalTokens: number;
+  conversations: number;
+};

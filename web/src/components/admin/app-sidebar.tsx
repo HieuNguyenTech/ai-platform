@@ -19,6 +19,7 @@ const NAV = [
   { title: 'Tổng quan', url: '/dashboard', icon: Icons.dashboard },
   { title: 'Nguồn dữ liệu', url: '/dashboard/sources', icon: Icons.database },
   { title: 'Chatbot (collection)', url: '/dashboard/collections', icon: Icons.chat },
+  { title: 'Hội thoại', url: '/dashboard/chat', icon: Icons.send },
   { title: 'Job lỗi', url: '/dashboard/jobs', icon: Icons.warning }
 ];
 

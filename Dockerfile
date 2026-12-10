@@ -15,6 +15,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY migrations ./migrations
+COPY public ./public
 EXPOSE 3100
 USER node
 CMD ["sh", "-c", "node dist/db/migrate.js && node dist/main.js"]

@@ -1,0 +1,171 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { Pool } from 'pg';
+import { getConfig } from '../../common/config';
+import { decryptSecret, encryptSecret } from '../../common/crypto';
+import { InjectPool } from '../../db/db.module';
+
+export interface WidgetConfig {
+  title?: string;
+  greeting?: string;
+  placeholder?: string;
+  color?: string;
+  position?: 'right' | 'left';
+}
+
+export interface ChatSettings {
+  slug: string;
+  name: string;
+  chatEnabled: boolean;
+  hasDifyKey: boolean;
+  publicKey: string | null;
+  allowedOrigins: string[];
+  widget: WidgetConfig;
+}
+
+export interface ChatSettingsInput {
+  enabled?: boolean;
+  /** string = đặt khóa mới, null hoặc '' = xóa, bỏ trống = giữ nguyên */
+  difyAppKey?: string | null;
+  allowedOrigins?: string[];
+  widget?: WidgetConfig;
+}
+
+const ORIGIN_RE = /^https?:\/\/(\*\.)?[a-z0-9.-]+(:\d+)?$/i;
+
+/** Chuẩn hóa origin admin nhập: bỏ dấu / cuối, chữ thường. Cho phép dạng https://*.gst.vn */
+export function parseOrigins(input: unknown): string[] {
+  if (!Array.isArray(input) || !input.every((x) => typeof x === 'string')) {
+    throw new BadRequestException('allowedOrigins must be string[]');
+  }
+  const out = [...new Set(input.map((o) => o.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean))];
+  const bad = out.find((o) => !ORIGIN_RE.test(o));
+  if (bad) throw new BadRequestException(`Invalid origin "${bad}" (ví dụ: https://gst.vn, https://*.gst.vn, http://localhost:5173)`);
+  return out;
+}
+
+export function originAllowed(origin: string | undefined, allowed: string[]): boolean {
+  if (!origin) return false;
+  const o = origin.toLowerCase();
+  return allowed.some((a) => {
+    if (a === o) return true;
+    const m = /^(https?):\/\/\*\.(.+)$/.exec(a);
+    if (!m) return false;
+    try {
+      const u = new URL(o);
+      return u.protocol === `${m[1]}:` && u.host.endsWith(`.${m[2]}`);
+    } catch {
+      return false;
+    }
+  });
+}
+
+function parseWidget(input: unknown): WidgetConfig {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('widget must be an object');
+  const w = input as Record<string, unknown>;
+  const str = (k: string, max: number) => {
+    const v = w[k];
+    if (v === undefined || v === null || v === '') return undefined;
+    if (typeof v !== 'string' || v.length > max) throw new BadRequestException(`widget.${k} must be a string (<= ${max} chars)`);
+    return v.trim();
+  };
+  const color = str('color', 20);
+  if (color && !/^#[0-9a-f]{3,8}$/i.test(color)) throw new BadRequestException('widget.color must be a hex color like #16a34a');
+  const position = str('position', 10);
+  if (position && position !== 'right' && position !== 'left') throw new BadRequestException('widget.position must be right or left');
+  return {
+    title: str('title', 80),
+    greeting: str('greeting', 500),
+    placeholder: str('placeholder', 120),
+    color,
+    position: position as WidgetConfig['position'],
+  };
+}
+
+@Injectable()
+export class ChatSettingsService {
+  constructor(@InjectPool() private readonly pool: Pool) {}
+
+  private async row(slug: string) {
+    const { rows } = await this.pool.query(
+      `SELECT slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget FROM collections WHERE slug=$1`,
+      [slug],
+    );
+    return rows[0] ?? null;
+  }
+
+  private view(r: any): ChatSettings {
+    return {
+      slug: r.slug,
+      name: r.name,
+      chatEnabled: r.chat_enabled,
+      hasDifyKey: !!r.dify_app_key_enc,
+      publicKey: r.public_key,
+      allowedOrigins: r.allowed_origins,
+      widget: r.widget ?? {},
+    };
+  }
+
+  async get(slug: string): Promise<ChatSettings> {
+    const r = await this.row(slug);
+    if (!r) throw new NotFoundException();
+    return this.view(r);
+  }
+
+  async update(slug: string, input: ChatSettingsInput): Promise<ChatSettings> {
+    const r = await this.row(slug);
+    if (!r) throw new NotFoundException();
+    let keyEnc: string | null = r.dify_app_key_enc;
+    if (input.difyAppKey !== undefined) {
+      if (input.difyAppKey === null || input.difyAppKey === '') keyEnc = null;
+      else if (typeof input.difyAppKey !== 'string' || input.difyAppKey.length > 200) {
+        throw new BadRequestException('difyAppKey must be a string');
+      } else {
+        if (!getConfig().encryptionKey) throw new BadRequestException('ENCRYPTION_KEY chưa được cấu hình trên server');
+        keyEnc = encryptSecret(input.difyAppKey.trim());
+      }
+    }
+    const enabled = input.enabled === undefined ? r.chat_enabled : input.enabled === true;
+    if (enabled && !keyEnc) throw new BadRequestException('Cần khóa app Dify trước khi bật chat');
+    const origins = input.allowedOrigins === undefined ? r.allowed_origins : parseOrigins(input.allowedOrigins);
+    const widget = input.widget === undefined ? r.widget : parseWidget(input.widget);
+    // Lần đầu bật chat thì cấp sẵn khóa công khai cho widget.
+    const publicKey = r.public_key ?? (enabled ? this.newPublicKey() : null);
+    const { rows } = await this.pool.query(
+      `UPDATE collections SET chat_enabled=$2, dify_app_key_enc=$3, allowed_origins=$4, widget=$5, public_key=$6, updated_at=NOW()
+        WHERE slug=$1 RETURNING slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget`,
+      [slug, enabled, keyEnc, origins, widget, publicKey],
+    );
+    return this.view(rows[0]);
+  }
+
+  async rotatePublicKey(slug: string): Promise<ChatSettings> {
+    const { rows } = await this.pool.query(
+      `UPDATE collections SET public_key=$2, updated_at=NOW() WHERE slug=$1
+        RETURNING slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget`,
+      [slug, this.newPublicKey()],
+    );
+    if (!rows[0]) throw new NotFoundException();
+    return this.view(rows[0]);
+  }
+
+  /** Dữ liệu cần để chat: null nếu collection không tồn tại. */
+  async runtime(slug: string) {
+    const r = await this.row(slug);
+    if (!r) return null;
+    return {
+      ...this.view(r),
+      difyAppKey: r.dify_app_key_enc ? decryptSecret(r.dify_app_key_enc) : null,
+    };
+  }
+
+  embedSnippet(s: ChatSettings): string | null {
+    if (!s.publicKey) return null;
+    const base = getConfig().publicBaseUrl;
+    return `<script src="${base}/widget.js" data-bot="${s.slug}" data-key="${s.publicKey}" defer></script>`;
+  }
+
+  private newPublicKey() {
+    return 'pk_' + randomBytes(16).toString('hex');
+  }
+}

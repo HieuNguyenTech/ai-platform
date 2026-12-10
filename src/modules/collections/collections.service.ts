@@ -35,7 +35,7 @@ export class CollectionsService {
 
   async list() {
     const { rows } = await this.pool.query(
-      `SELECT slug, name, rules, created_at AS "createdAt", updated_at AS "updatedAt" FROM collections ORDER BY id`,
+      `SELECT slug, name, rules, chat_enabled AS "chatEnabled", created_at AS "createdAt", updated_at AS "updatedAt" FROM collections ORDER BY id`,
     );
     return rows;
   }

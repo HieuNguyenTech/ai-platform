@@ -1,0 +1,210 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { Pool } from 'pg';
+import { getConfig } from '../../common/config';
+import { InjectPool } from '../../db/db.module';
+
+export type ChatEvent =
+  | { type: 'start'; conversationId: string; messageId: string }
+  | { type: 'delta'; text: string }
+  | { type: 'replace'; text: string }
+  | { type: 'done'; conversationId: string; messageId: string; usage?: Usage }
+  | { type: 'error'; message: string };
+
+interface Usage {
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+}
+
+export interface ChatArgs {
+  slug: string;
+  difyAppKey: string;
+  query: string;
+  conversationId?: string;
+  userRef: string;
+  channel: 'widget' | 'api';
+  origin?: string;
+  ip?: string;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Đọc luồng SSE, trả từng object JSON trong các dòng `data:`. */
+async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<any> {
+  const decoder = new TextDecoder();
+  let buf = '';
+  for await (const chunk of body as any as AsyncIterable<Uint8Array>) {
+    buf += decoder.decode(chunk, { stream: true });
+    let i: number;
+    while ((i = buf.search(/\r?\n\r?\n/)) >= 0) {
+      const block = buf.slice(0, i);
+      buf = buf.slice(i).replace(/^\r?\n\r?\n/, '');
+      const data = block
+        .split(/\r?\n/)
+        .filter((l) => l.startsWith('data:'))
+        .map((l) => l.slice(5).trimStart())
+        .join('\n');
+      if (!data) continue;
+      try {
+        yield JSON.parse(data);
+      } catch {
+        /* bỏ qua dòng không phải JSON */
+      }
+    }
+  }
+}
+
+class DifyError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+@Injectable()
+export class ChatService {
+  private readonly log = new Logger(ChatService.name);
+
+  constructor(@InjectPool() private readonly pool: Pool) {}
+
+  /** Một lượt hỏi đáp: ghi log, gọi Dify streaming, phát lại sự kiện đã chuẩn hóa. */
+  async *chat(args: ChatArgs, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+    const started = Date.now();
+    const conv = await this.resolveConversation(args);
+    const messageId = randomUUID();
+    await this.pool.query(
+      `INSERT INTO chat_messages (id, conversation_id, collection_slug, query, ip) VALUES ($1,$2,$3,$4,$5)`,
+      [messageId, conv.id, args.slug, args.query, args.ip ?? null],
+    );
+    yield { type: 'start', conversationId: conv.id, messageId };
+
+    let answer = '';
+    let usage: Usage | undefined;
+    let difyConversationId = conv.difyConversationId;
+    try {
+      let res = await this.callDify(args, difyConversationId, signal);
+      // Hội thoại phía Dify đã bị xóa: bắt đầu hội thoại mới thay vì báo lỗi.
+      if (res.status === 404 && difyConversationId) {
+        difyConversationId = null;
+        res = await this.callDify(args, null, signal);
+      }
+      if (!res.ok || !res.body) throw new DifyError(await this.errorText(res), res.status);
+      for await (const ev of readSse(res.body)) {
+        if (ev.conversation_id) difyConversationId = ev.conversation_id;
+        if (ev.event === 'message' || ev.event === 'agent_message') {
+          if (ev.answer) {
+            answer += ev.answer;
+            yield { type: 'delta', text: ev.answer };
+          }
+        } else if (ev.event === 'message_replace') {
+          answer = ev.answer ?? '';
+          yield { type: 'replace', text: answer };
+        } else if (ev.event === 'message_end') {
+          const u = ev.metadata?.usage;
+          if (u) usage = { promptTokens: u.prompt_tokens, completionTokens: u.completion_tokens, totalTokens: u.total_tokens };
+        } else if (ev.event === 'error') {
+          throw new DifyError(ev.message ?? 'Dify error', ev.status ?? 500);
+        }
+      }
+      await this.pool.query(
+        `UPDATE chat_messages SET answer=$2, status='done', prompt_tokens=$3, completion_tokens=$4, total_tokens=$5, latency_ms=$6 WHERE id=$1`,
+        [messageId, answer, usage?.promptTokens ?? null, usage?.completionTokens ?? null, usage?.totalTokens ?? null, Date.now() - started],
+      );
+      await this.pool.query(`UPDATE chat_conversations SET dify_conversation_id=$2, updated_at=NOW() WHERE id=$1`, [
+        conv.id,
+        difyConversationId,
+      ]);
+      yield { type: 'done', conversationId: conv.id, messageId, usage };
+    } catch (e: any) {
+      const aborted = signal.aborted;
+      const detail = aborted ? 'client disconnected' : String(e?.message ?? e);
+      this.log.warn(`chat ${args.slug} failed: ${detail}`);
+      await this.pool.query(
+        `UPDATE chat_messages SET answer=$2, status='error', error_message=$3, latency_ms=$4 WHERE id=$1`,
+        [messageId, answer, detail.slice(0, 2000), Date.now() - started],
+      );
+      if (!aborted) yield { type: 'error', message: 'Chatbot đang bận, vui lòng thử lại sau.' };
+    }
+  }
+
+  private async resolveConversation(args: ChatArgs) {
+    if (args.conversationId && UUID_RE.test(args.conversationId)) {
+      const { rows } = await this.pool.query(
+        `SELECT id, dify_conversation_id FROM chat_conversations WHERE id=$1 AND collection_slug=$2 AND user_ref=$3`,
+        [args.conversationId, args.slug, args.userRef],
+      );
+      if (rows[0]) return { id: rows[0].id as string, difyConversationId: rows[0].dify_conversation_id as string | null };
+    }
+    const id = randomUUID();
+    await this.pool.query(
+      `INSERT INTO chat_conversations (id, collection_slug, user_ref, channel, origin) VALUES ($1,$2,$3,$4,$5)`,
+      [id, args.slug, args.userRef, args.channel, args.origin ?? null],
+    );
+    return { id, difyConversationId: null as string | null };
+  }
+
+  private callDify(args: ChatArgs, difyConversationId: string | null, signal: AbortSignal) {
+    return fetch(`${getConfig().difyBaseUrl}/chat-messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${args.difyAppKey}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        inputs: {},
+        query: args.query,
+        response_mode: 'streaming',
+        conversation_id: difyConversationId ?? '',
+        user: `${args.channel}:${args.userRef}`,
+      }),
+      signal,
+    });
+  }
+
+  private async errorText(res: Response) {
+    const text = await res.text().catch(() => '');
+    try {
+      const j = JSON.parse(text);
+      return `Dify ${res.status}: ${j.message ?? j.code ?? text}`;
+    } catch {
+      return `Dify ${res.status}: ${text.slice(0, 300)}`;
+    }
+  }
+
+  async listMessages(slug: string | undefined, limit: number, before?: string) {
+    const { rows } = await this.pool.query(
+      `SELECT m.id, m.conversation_id AS "conversationId", m.collection_slug AS slug, m.query, m.answer, m.status,
+              m.error_message AS "errorMessage", m.total_tokens AS "totalTokens", m.latency_ms AS "latencyMs",
+              m.created_at AS "createdAt", c.channel, c.origin, c.user_ref AS "userRef"
+         FROM chat_messages m JOIN chat_conversations c ON c.id = m.conversation_id
+        WHERE ($1::text IS NULL OR m.collection_slug = $1) AND ($2::timestamptz IS NULL OR m.created_at < $2)
+        ORDER BY m.created_at DESC LIMIT $3`,
+      [slug || null, before || null, limit],
+    );
+    return rows;
+  }
+
+  async conversation(id: string) {
+    const { rows } = await this.pool.query(
+      `SELECT id, query, answer, status, error_message AS "errorMessage", total_tokens AS "totalTokens",
+              latency_ms AS "latencyMs", created_at AS "createdAt"
+         FROM chat_messages WHERE conversation_id=$1 ORDER BY created_at`,
+      [id],
+    );
+    return rows;
+  }
+
+  async stats(slug?: string) {
+    const { rows } = await this.pool.query(
+      `SELECT collection_slug AS slug, COUNT(*)::int AS messages,
+              COUNT(*) FILTER (WHERE status='error')::int AS errors,
+              COALESCE(SUM(total_tokens),0)::int AS "totalTokens",
+              COUNT(DISTINCT conversation_id)::int AS conversations
+         FROM chat_messages
+        WHERE created_at > NOW() - INTERVAL '30 days' AND ($1::text IS NULL OR collection_slug=$1)
+        GROUP BY collection_slug ORDER BY messages DESC`,
+      [slug || null],
+    );
+    return rows;
+  }
+}

@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { setupSwagger } from './swagger';
 import { getConfig, loadEnv } from './common/config';
+import { corsHeaders } from './common/cors';
 
 async function bootstrap() {
   loadEnv();
@@ -18,6 +19,15 @@ async function bootstrap() {
     { rawBody: true }, // HMAC cần body gốc
   );
   app.enableShutdownHooks();
+  // CORS chỉ cho API chat và widget.js (nhúng trên site khác). Quyền thật kiểm tra ở controller (khóa + Origin).
+  app.getHttpAdapter().getInstance().addHook('onRequest', (req, reply, done) => {
+    const url = req.url ?? '';
+    if (!url.startsWith('/api/v1/chat/') && !url.startsWith('/widget.js')) return done();
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    reply.headers(corsHeaders(origin));
+    if (req.method === 'OPTIONS') return reply.code(204).send();
+    done();
+  });
   setupSwagger(app);
 
   if (process.argv.includes('--worker')) {
