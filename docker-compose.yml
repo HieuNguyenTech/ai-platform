@@ -25,6 +25,20 @@ services:
     depends_on:
       - postgres
 
+  # Giao diện quản trị (Next.js + shadcn), mã nguồn trong ./web. Đăng nhập bằng ADMIN_API_KEY.
+  web:
+    build: ./web
+    restart: unless-stopped
+    environment:
+      # Gọi API platform qua mạng nội bộ của compose
+      BACKEND_URL: ${WEB_BACKEND_URL:-http://app:3100/api/v1}
+      # Đặt true khi chạy sau HTTPS
+      COOKIE_SECURE: ${WEB_COOKIE_SECURE:-false}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - app
+
   # Embedding mã nguồn mở chạy tại máy (Hugging Face Text Embeddings Inference), API tương thích OpenAI.
   # Lần đầu tải model BAAI/bge-m3 (~2.3GB) rồi cache trong volume. Cần ~4GB RAM cho container; --max-batch-tokens thấp để khỏi OOM. Có GPU thì dùng image "...:1.8" (CUDA).
   embeddings:

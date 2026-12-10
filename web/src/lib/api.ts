@@ -1,0 +1,62 @@
+/** Gọi API admin qua route /api/admin của chính app (cookie mang khóa). */
+export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const res = await fetch(`/api/admin/${path}`, {
+    method: init.method ?? 'GET',
+    headers: init.body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body)
+  });
+  if (res.status === 401) {
+    window.location.href = '/login';
+    throw new Error('Phiên đăng nhập đã hết');
+  }
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    const msg = data?.message;
+    throw new Error(Array.isArray(msg) ? msg.join(', ') : (msg ?? `Lỗi ${res.status}`));
+  }
+  return data as T;
+}
+
+export type Source = {
+  sourceId: string;
+  name: string;
+  status: string;
+  allowedTypes: string[];
+  createdAt: string;
+};
+
+export type CollectionRules = Partial<
+  Record<'sourceIds' | 'sourceTypes' | 'languages' | 'categories' | 'tags', string[]>
+>;
+
+export type Collection = {
+  slug: string;
+  name: string;
+  rules: CollectionRules;
+  createdAt: string;
+  updatedAt: string;
+  matchingArticles: number;
+};
+
+export type StatusCount = { status: string; count: number };
+
+export type Status = {
+  articles: StatusCount[];
+  jobs: StatusCount[];
+  perSource: { sourceId: string; status: string; count: number; lastUpdated: string }[];
+};
+
+export type FailedJob = {
+  id: string;
+  article_id: string;
+  source_id: string;
+  external_id: string;
+  attempts: number;
+  error_message: string | null;
+  created_at: string;
+};
+
+export function formatDate(value?: string | null) {
+  return value ? new Date(value).toLocaleString('vi-VN') : '—';
+}
