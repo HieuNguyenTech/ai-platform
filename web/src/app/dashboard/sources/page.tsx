@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/admin/page-header';
@@ -63,17 +64,18 @@ export default function SourcesPage() {
                 <TableHead>Loại được phép</TableHead>
                 <TableHead>Trạng thái</TableHead>
                 <TableHead>Ngày tạo</TableHead>
+                <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>
               {sources.isLoading && (
                 <TableRow>
-                  <TableCell colSpan={5} className='text-muted-foreground text-center'>Đang tải…</TableCell>
+                  <TableCell colSpan={6} className='text-muted-foreground text-center'>Đang tải…</TableCell>
                 </TableRow>
               )}
               {sources.data?.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} className='text-muted-foreground text-center'>Chưa có nguồn nào</TableCell>
+                  <TableCell colSpan={6} className='text-muted-foreground text-center'>Chưa có nguồn nào</TableCell>
                 </TableRow>
               )}
               {sources.data?.map((s) => (
@@ -85,6 +87,11 @@ export default function SourcesPage() {
                     <Badge variant={s.status === 'active' ? 'secondary' : 'outline'}>{s.status}</Badge>
                   </TableCell>
                   <TableCell>{formatDate(s.createdAt)}</TableCell>
+                  <TableCell className='text-right'>
+                    <Button size='sm' variant='outline' nativeButton={false} render={<Link href={`/dashboard/sources/${encodeURIComponent(s.sourceId)}`} />}>
+                      Key và tài liệu
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -133,7 +140,12 @@ export default function SourcesPage() {
         </DialogContent>
       </Dialog>
 
-      <SecretDialog title='Secret HMAC của nguồn' value={secret} onClose={() => setSecret(null)} />
+      <SecretDialog
+        title='Secret HMAC của nguồn'
+        value={secret}
+        onClose={() => setSecret(null)}
+        extra={<p className='text-muted-foreground text-sm'>Xem lại secret và tài liệu tích hợp ở nút Key và tài liệu của nguồn.</p>}
+      />
     </>
   );
 }

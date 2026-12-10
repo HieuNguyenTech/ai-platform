@@ -19,7 +19,10 @@ export class EmbedderService {
 
   private async call(input: string[]): Promise<number[][]> {
     const cfg = getConfig();
-    const res = await fetch(`${cfg.embeddingBaseUrl}/embeddings`, {
+    const url = `${cfg.embeddingBaseUrl}/embeddings`;
+    let res: Response;
+    try {
+      res = await fetch(url, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -27,7 +30,12 @@ export class EmbedderService {
       },
       body: JSON.stringify({ model: cfg.embeddingModel, input }),
       signal: AbortSignal.timeout(60_000),
-    });
+      });
+    } catch (e: any) {
+      // 'fetch failed' không nói gì; lấy mã lỗi thật (ECONNREFUSED, ENOTFOUND, timeout...) và địa chỉ đã gọi.
+      const cause = e?.cause?.code ?? e?.cause?.message ?? e?.name ?? e?.message;
+      throw new Error(`Không gọi được embedding ${url}: ${cause}`);
+    }
     if (!res.ok) throw new Error(`Embedding API ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const json = (await res.json()) as { data: { index: number; embedding: number[] }[] };
     const vecs = [...json.data].sort((a, b) => a.index - b.index).map((d) => d.embedding);

@@ -54,6 +54,40 @@ export class AdminController {
     return this.sources.list();
   }
 
+  /** Chi tiết nguồn + thông số để sinh tài liệu tích hợp (không gồm secret). */
+  @Get('sources/:id')
+  async getSource(@Param('id') id: string) {
+    const source = await this.sources.get(id);
+    if (!source) throw new NotFoundException();
+    const cfg = getConfig();
+    return {
+      ...source,
+      integration: {
+        baseUrl: cfg.publicBaseUrl,
+        ingestPath: '/api/v1/ingest/articles',
+        maxItemsPerRequest: cfg.maxItemsPerRequest,
+        maxBodyMb: cfg.maxBodyMb,
+        signatureWindowSec: cfg.signatureWindowSec,
+      },
+    };
+  }
+
+  /** Xem secret HMAC của nguồn (chỉ admin). */
+  @Get('sources/:id/secret')
+  async getSourceSecret(@Param('id') id: string) {
+    const secret = await this.sources.secret(id);
+    if (!secret) throw new NotFoundException();
+    return { sourceId: id, secret };
+  }
+
+  /** Cấp secret mới; hệ thống nguồn phải cập nhật ngay, request ký bằng secret cũ bị từ chối. */
+  @Post('sources/:id/rotate-secret')
+  async rotateSourceSecret(@Param('id') id: string) {
+    const secret = await this.sources.rotateSecret(id);
+    if (!secret) throw new NotFoundException();
+    return { sourceId: id, secret };
+  }
+
   /** Tạo/sửa collection (một kho cho một chatbot). `slug` là Knowledge ID nhập trong Dify. */
   @Put('collections/:slug')
   async putCollection(@Param('slug') slug: string, @Body() body: PutCollectionDto) {

@@ -32,6 +32,27 @@ export class SourcesService {
     return { sourceId, name, allowedTypes, secret };
   }
 
+  async get(sourceId: string) {
+    const { rows } = await this.pool.query(
+      `SELECT source_id AS "sourceId", name, status, allowed_types AS "allowedTypes", created_at AS "createdAt"
+         FROM sources WHERE source_id = $1`,
+      [sourceId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async secret(sourceId: string): Promise<string | null> {
+    const { rows } = await this.pool.query(`SELECT secret FROM sources WHERE source_id = $1`, [sourceId]);
+    return rows[0]?.secret ?? null;
+  }
+
+  /** Secret mới; secret cũ hết hiệu lực ngay. */
+  async rotateSecret(sourceId: string): Promise<string | null> {
+    const secret = randomBytes(32).toString('hex');
+    const { rowCount } = await this.pool.query(`UPDATE sources SET secret = $2 WHERE source_id = $1`, [sourceId, secret]);
+    return rowCount ? secret : null;
+  }
+
   async list() {
     const { rows } = await this.pool.query(
       `SELECT source_id AS "sourceId", name, status, allowed_types AS "allowedTypes", created_at AS "createdAt"
