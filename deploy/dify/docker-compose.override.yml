@@ -1,0 +1,29 @@
+# Chép file này vào thư mục docker của Dify (ví dụ /opt/dify/docker/docker-compose.override.yml).
+# Docker Compose tự đọc file override khi chạy `docker compose up -d` trong thư mục đó; không phải sửa file gốc của Dify,
+# nâng cấp Dify vẫn giữ nguyên file này.
+#
+# Yêu cầu: network gst-net đã có (chạy `docker compose up -d` của gst-ai-platform trước, hoặc `docker network create gst-net`).
+services:
+  # Platform gọi Service API của Dify qua http://dify-nginx/v1
+  nginx:
+    networks:
+      default:
+      gst-net:
+        aliases: [dify-nginx]
+
+  # Dify gọi External Knowledge API của platform (http://gst-ai-app:3100/...) qua ssrf_proxy,
+  # nên ssrf_proxy (và api, phòng khi tắt proxy) phải thấy được gst-net.
+  ssrf_proxy:
+    networks:
+      ssrf_proxy_network:
+      default:
+      gst-net:
+  api:
+    networks:
+      ssrf_proxy_network:
+      default:
+      gst-net:
+
+networks:
+  gst-net:
+    external: true

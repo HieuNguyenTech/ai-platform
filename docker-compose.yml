@@ -23,6 +23,11 @@ services:
     # Dify chạy ngoài compose này: trên máy dùng host.docker.internal; trên server nối chung network docker
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    networks:
+      default:
+      # Network chung với Dify: Dify gọi platform qua http://gst-ai-app:3100, platform gọi Dify qua http://dify-nginx/v1
+      gst-net:
+        aliases: [gst-ai-app]
     ports:
       - "3100:3100"
     depends_on:
@@ -52,6 +57,11 @@ services:
     volumes:
       - embeddings_cache:/data
     profiles: ["embeddings"]
+
+networks:
+  # Tạo tự động nếu chưa có; Dify (compose riêng) khai báo nó là external
+  gst-net:
+    name: gst-net
 
 volumes:
   pgdata:

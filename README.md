@@ -157,3 +157,12 @@ Người dùng và website chỉ gọi platform; platform gọi Service API củ
 
 - Khóa công khai `pk_...` chỉ dùng được từ các Origin đã khai báo; giới hạn `CHAT_RATE_LIMIT_PER_MIN` câu hỏi mỗi phút cho một IP trên một chatbot (đếm trong bộ nhớ, mỗi instance một bộ đếm).
 - Mọi câu hỏi, câu trả lời, token và thời gian xử lý được lưu; xem ở trang **Hội thoại**.
+
+### Nối Dify (compose riêng) qua network `gst-net`
+
+Service `app` của platform tham gia network `gst-net` với tên `gst-ai-app` (compose tự tạo network nếu chưa có).
+Phía Dify: chép `deploy/dify/docker-compose.override.yml` vào thư mục docker của Dify rồi `docker compose up -d`; nginx của Dify có tên `dify-nginx` trên network chung.
+
+- `.env` của platform: `DIFY_BASE_URL=http://dify-nginx/v1`
+- Trong Dify, External Knowledge API: endpoint `http://gst-ai-app:3100/api/v1/kb/<slug>`, khóa của collection.
+- Ẩn console Dify: trong `.env` của Dify đặt `EXPOSE_NGINX_PORT=127.0.0.1:8081`, `EXPOSE_NGINX_SSL_PORT=127.0.0.1:8443`, rồi vào bằng `ssh -L 8081:127.0.0.1:8081 user@vps` và mở http://localhost:8081.
