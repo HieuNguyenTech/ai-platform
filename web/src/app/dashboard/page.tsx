@@ -1,111 +1,190 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { toast } from 'sonner';
+import { useConfirm } from '@/components/admin/confirm';
+import { DataTable } from '@/components/admin/data-table';
 import { PageHeader } from '@/components/admin/page-header';
-import { Badge } from '@/components/ui/badge';
+import { Section } from '@/components/admin/section';
+import { StatCard } from '@/components/admin/stat-card';
+import { StatusBadge } from '@/components/admin/status-badge';
+import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from '@/components/ui/table';
-import { api, formatDate, type StatusCount, type Status } from '@/lib/api';
+import { Progress } from '@/components/ui/progress';
+import { api, type Collection, type Source, type Status, type StatusCount } from '@/lib/api';
+import { formatNumber, formatRelative } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
-function total(list: StatusCount[], status?: string) {
-  return list.filter((s) => !status || s.status === status).reduce((n, s) => n + s.count, 0);
+const sum = (list: StatusCount[] | undefined, ...statuses: string[]) =>
+  (list ?? []).filter((s) => !statuses.length || statuses.includes(s.status)).reduce((n, s) => n + s.count, 0);
+
+function GettingStarted({ steps }: { steps: { title: string; description: string; done: boolean; href: string; cta: string }[] }) {
+  const done = steps.filter((s) => s.done).length;
+  if (done === steps.length) return null;
+  const next = steps.findIndex((s) => !s.done);
+  return (
+    <Section
+      title='Bắt đầu'
+      description={`Hoàn thành ${done}/${steps.length} bước để có chatbot trả lời bằng dữ liệu của bạn.`}
+      action={<Progress value={(done / steps.length) * 100} className='w-32' />}
+    >
+      <ol className='grid gap-3 md:grid-cols-2 xl:grid-cols-4'>
+        {steps.map((s, i) => (
+          <li
+            key={s.title}
+            className={cn(
+              'flex flex-col gap-3 rounded-lg border p-4',
+              i === next ? 'border-primary/50 bg-primary/5' : 'bg-background'
+            )}
+          >
+            <div className='flex items-center gap-2'>
+              <span
+                className={cn(
+                  'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                  s.done ? 'bg-emerald-500 text-white' : i === next ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+                )}
+              >
+                {s.done ? <Icons.check className='size-3.5' /> : i + 1}
+              </span>
+              <span className={cn('font-medium', s.done && 'text-muted-foreground line-through')}>{s.title}</span>
+            </div>
+            <p className='text-muted-foreground flex-1 text-sm'>{s.description}</p>
+            {!s.done && (
+              <Button size='sm' variant={i === next ? 'default' : 'outline'} nativeButton={false} render={<Link href={s.href} />}>
+                {s.cta}
+                <Icons.arrowRight />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </Section>
+  );
 }
 
 export default function OverviewPage() {
   const qc = useQueryClient();
-  const status = useQuery({
-    queryKey: ['status'],
-    queryFn: () => api<Status>('status'),
-    refetchInterval: 15_000
-  });
+  const confirm = useConfirm();
+  const status = useQuery({ queryKey: ['status'], queryFn: () => api<Status>('status'), refetchInterval: 15_000 });
+  const sources = useQuery({ queryKey: ['sources'], queryFn: () => api<Source[]>('sources') });
+  const collections = useQuery({ queryKey: ['collections'], queryFn: () => api<Collection[]>('collections') });
   const reindex = useMutation({
     mutationFn: () => api<{ queued: number }>('reindex', { method: 'POST' }),
-    onSuccess: (r) => toast.success(`Đã xếp ${r.queued} bài vào hàng đợi`),
+    onSuccess: (r) => toast.success(r.queued ? `Đã đưa ${r.queued} bài vào hàng đợi xử lý lại` : 'Không có bài nào cần xử lý lại'),
     onError: (e) => toast.error(e.message),
     onSettled: () => qc.invalidateQueries({ queryKey: ['status'] })
   });
-  const data = status.data;
 
-  const stats = data
-    ? [
-        { label: 'Bài viết', value: total(data.articles), hint: `${total(data.articles, 'indexed')} đã index` },
-        { label: 'Bài lỗi', value: total(data.articles, 'failed'), hint: 'cần xem lại hoặc reindex' },
-        { label: 'Job đang chờ', value: total(data.jobs, 'pending') + total(data.jobs, 'processing'), hint: 'pending + processing' },
-        { label: 'Job lỗi', value: total(data.jobs, 'failed'), hint: 'xem trang Job lỗi' }
-      ]
-    : [];
+  const d = status.data;
+  const loading = status.isLoading;
+  const firstSource = sources.data?.[0]?.sourceId;
+  const steps = [
+    {
+      title: 'Tạo nguồn dữ liệu',
+      description: 'Mỗi hệ thống gửi bài (CMS, website…) là một nguồn, có khóa riêng.',
+      done: !!sources.data?.length,
+      href: '/dashboard/sources',
+      cta: 'Thêm nguồn'
+    },
+    {
+      title: 'Đẩy bài viết đầu tiên',
+      description: 'Hệ thống nguồn gửi bài theo tài liệu tích hợp; platform tự chia đoạn và tạo embedding.',
+      done: sum(d?.articles, 'indexed') > 0,
+      href: firstSource ? `/dashboard/sources/${encodeURIComponent(firstSource)}` : '/dashboard/sources',
+      cta: 'Xem tài liệu'
+    },
+    {
+      title: 'Tạo chatbot',
+      description: 'Chọn dữ liệu chatbot được đọc (theo nguồn, ngôn ngữ, danh mục, thẻ).',
+      done: !!collections.data?.length,
+      href: '/dashboard/collections',
+      cta: 'Thêm chatbot'
+    },
+    {
+      title: 'Bật chat và nhúng website',
+      description: 'Gắn app Dify, khai báo website rồi dán mã nhúng.',
+      done: !!collections.data?.some((c) => c.chatEnabled),
+      href: '/dashboard/collections',
+      cta: 'Cấu hình chat'
+    }
+  ];
 
   return (
     <>
       <PageHeader
+        icon={Icons.dashboard}
         title='Tổng quan'
-        description='Tình trạng dữ liệu và hàng đợi xử lý, tự làm mới mỗi 15 giây.'
-        action={
-          <Button variant='outline' disabled={reindex.isPending} onClick={() => reindex.mutate()}>
-            {reindex.isPending ? 'Đang xếp hàng…' : 'Reindex bài cũ và bài lỗi'}
+        description='Tình trạng dữ liệu và hàng đợi xử lý. Tự làm mới mỗi 15 giây.'
+        actions={
+          <Button
+            variant='outline'
+            disabled={reindex.isPending}
+            onClick={async () => {
+              if (
+                await confirm({
+                  title: 'Xử lý lại bài lỗi?',
+                  description: 'Các bài bị lỗi hoặc xử lý bằng phiên bản cũ sẽ được đưa vào hàng đợi để chia đoạn và tạo embedding lại.',
+                  confirmLabel: 'Xử lý lại'
+                })
+              )
+                reindex.mutate();
+            }}
+          >
+            <Icons.refresh />
+            Xử lý lại bài lỗi
           </Button>
         }
       />
+
+      {sources.data && collections.data && d && <GettingStarted steps={steps} />}
+
       {status.error && <p className='text-destructive text-sm'>{status.error.message}</p>}
-      <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
-        {status.isLoading
-          ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className='h-28' />)
-          : stats.map((s) => (
-              <Card key={s.label}>
-                <CardHeader>
-                  <CardDescription>{s.label}</CardDescription>
-                  <CardTitle className='text-3xl tabular-nums'>{s.value.toLocaleString('vi-VN')}</CardTitle>
-                </CardHeader>
-                <CardContent className='text-muted-foreground text-xs'>{s.hint}</CardContent>
-              </Card>
-            ))}
+      <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
+        <StatCard icon={Icons.post} label='Bài viết đã xử lý' value={formatNumber(sum(d?.articles, 'indexed'))} hint={`trên tổng ${formatNumber(sum(d?.articles))} bài`} loading={loading} />
+        <StatCard icon={Icons.clock} tone='info' label='Đang chờ xử lý' value={formatNumber(sum(d?.jobs, 'pending', 'processing'))} hint='job trong hàng đợi' loading={loading} />
+        <StatCard
+          icon={Icons.warning}
+          tone={sum(d?.articles, 'failed') ? 'danger' : 'success'}
+          label='Bài lỗi'
+          value={formatNumber(sum(d?.articles, 'failed'))}
+          hint={sum(d?.articles, 'failed') ? 'xem trang Job lỗi' : 'không có lỗi'}
+          loading={loading}
+        />
+        <StatCard icon={Icons.robot} tone='success' label='Chatbot đang bật' value={`${collections.data?.filter((c) => c.chatEnabled).length ?? 0}/${collections.data?.length ?? 0}`} hint='chatbot có chat' loading={collections.isLoading} />
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Theo nguồn</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nguồn</TableHead>
-                <TableHead>Trạng thái</TableHead>
-                <TableHead className='text-right'>Số bài</TableHead>
-                <TableHead>Cập nhật gần nhất</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data?.perSource.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={4} className='text-muted-foreground text-center'>
-                    Chưa có dữ liệu
-                  </TableCell>
-                </TableRow>
-              )}
-              {data?.perSource.map((r) => (
-                <TableRow key={`${r.sourceId}-${r.status}`}>
-                  <TableCell className='font-medium'>{r.sourceId}</TableCell>
-                  <TableCell>
-                    <Badge variant={r.status === 'failed' ? 'destructive' : 'secondary'}>{r.status}</Badge>
-                  </TableCell>
-                  <TableCell className='text-right tabular-nums'>{r.count}</TableCell>
-                  <TableCell>{formatDate(r.lastUpdated)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+
+      <Section title='Dữ liệu theo nguồn' description='Số bài của từng nguồn theo trạng thái xử lý.' flush>
+        <DataTable
+          rows={d?.perSource}
+          loading={loading}
+          rowKey={(r) => `${r.sourceId}-${r.status}`}
+          empty={{
+            icon: Icons.plug,
+            title: 'Chưa có dữ liệu',
+            description: 'Khi hệ thống nguồn đẩy bài sang, số liệu sẽ hiện ở đây.',
+            action: (
+              <Button size='sm' nativeButton={false} render={<Link href='/dashboard/sources' />}>
+                Đến Nguồn dữ liệu
+              </Button>
+            )
+          }}
+          columns={[
+            {
+              key: 'source',
+              header: 'Nguồn',
+              cell: (r) => (
+                <Link href={`/dashboard/sources/${encodeURIComponent(r.sourceId)}`} className='font-medium hover:underline'>
+                  {r.sourceId}
+                </Link>
+              )
+            },
+            { key: 'status', header: 'Trạng thái', cell: (r) => <StatusBadge status={r.status} /> },
+            { key: 'count', header: 'Số bài', align: 'right', cell: (r) => formatNumber(r.count) },
+            { key: 'updated', header: 'Cập nhật', align: 'right', cell: (r) => <span className='text-muted-foreground'>{formatRelative(r.lastUpdated)}</span> }
+          ]}
+        />
+      </Section>
     </>
   );
 }

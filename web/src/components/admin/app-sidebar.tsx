@@ -8,54 +8,51 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
-  SidebarMenuItem
+  SidebarMenuItem,
+  SidebarRail
 } from '@/components/ui/sidebar';
 import { logout } from '@/app/login/actions';
-
-const NAV = [
-  { title: 'Tổng quan', url: '/dashboard', icon: Icons.dashboard },
-  { title: 'Nguồn dữ liệu', url: '/dashboard/sources', icon: Icons.database },
-  { title: 'Chatbot (collection)', url: '/dashboard/collections', icon: Icons.chat },
-  { title: 'Hội thoại', url: '/dashboard/chat', icon: Icons.send },
-  { title: 'Job lỗi', url: '/dashboard/jobs', icon: Icons.warning }
-];
+import { activeNav, NAV_GROUPS } from './nav';
 
 export function AppSidebar() {
-  const pathname = usePathname();
+  const active = activeNav(usePathname());
   return (
     <Sidebar collapsible='icon'>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size='lg' render={<Link href='/dashboard' />}>
-              <Icons.sparkles />
-              <span className='font-semibold'>GST AI Platform</span>
+              <div className='bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-lg'>
+                <Icons.sparkles className='size-4' />
+              </div>
+              <div className='grid leading-tight'>
+                <span className='font-semibold'>GST AI Platform</span>
+                <span className='text-muted-foreground text-xs'>Quản trị</span>
+              </div>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarMenu>
-            {NAV.map((item) => (
-              <SidebarMenuItem key={item.url}>
-                <SidebarMenuButton
-                  tooltip={item.title}
-                  isActive={
-                    item.url === '/dashboard' ? pathname === item.url : pathname.startsWith(item.url)
-                  }
-                  render={<Link href={item.url} />}
-                >
-                  <item.icon />
-                  <span>{item.title}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
+        {NAV_GROUPS.map((group) => (
+          <SidebarGroup key={group.label || 'main'}>
+            {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
+            <SidebarMenu>
+              {group.items.map((item) => (
+                <SidebarMenuItem key={item.url}>
+                  <SidebarMenuButton tooltip={item.title} isActive={active?.url === item.url} render={<Link href={item.url} />}>
+                    <item.icon />
+                    <span>{item.title}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
       <SidebarFooter>
         <form action={logout}>
@@ -69,6 +66,7 @@ export function AppSidebar() {
           </SidebarMenu>
         </form>
       </SidebarFooter>
+      <SidebarRail />
     </Sidebar>
   );
 }

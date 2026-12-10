@@ -58,9 +58,6 @@ export type FailedJob = {
   created_at: string;
 };
 
-export function formatDate(value?: string | null) {
-  return value ? new Date(value).toLocaleString('vi-VN') : '—';
-}
 
 export type WidgetConfig = {
   title?: string;
@@ -104,4 +101,42 @@ export type ChatStats = {
   errors: number;
   totalTokens: number;
   conversations: number;
+};
+
+export { formatDate } from './format';
+
+export type ArticleRow = {
+  id: number;
+  externalId: string;
+  sourceType: string;
+  language: string;
+  title: string;
+  category: string | null;
+  visibility: string;
+  status: string;
+  sourceVersion: string;
+  updatedAt: string;
+  url: string | null;
+  chunkCount: number;
+};
+
+export type ArticleChunk = {
+  index: number;
+  heading: string | null;
+  content: string;
+  chars: number;
+  createdAt: string;
+  embedding: { dims: number; norm: number; head: number[] };
+};
+
+export type ArticleDetail = Omit<ArticleRow, 'url' | 'chunkCount'> & {
+  sourceId: string;
+  content: string;
+  summary: string | null;
+  author: string | null;
+  metadata: { url?: string; tags?: string[]; [k: string]: unknown };
+  upToDate: boolean;
+  createdAt: string;
+  chunks: ArticleChunk[];
+  lastJob: { id: string; status: string; attempts: number; errorMessage: string | null; createdAt: string } | null;
 };

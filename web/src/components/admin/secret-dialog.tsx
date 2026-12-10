@@ -1,50 +1,40 @@
 'use client';
 
-import { toast } from 'sonner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Icons } from '@/components/icons';
+import { CopyField } from './copy';
 
-/** Hiện secret/khóa đúng một lần sau khi tạo; đóng là không xem lại được. */
+/** Hiện một khóa vừa tạo; nhắc người dùng lưu lại trước khi đóng. */
 export function SecretDialog({
   title,
   value,
+  description,
   extra,
   onClose
 }: {
   title: string;
   value: string | null;
+  description?: React.ReactNode;
   extra?: React.ReactNode;
   onClose: () => void;
 }) {
   return (
     <Dialog open={!!value} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent className='sm:max-w-lg'>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            Chỉ hiển thị một lần. Hãy sao chép và lưu lại trước khi đóng.
-          </DialogDescription>
+          {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <code className='bg-muted block rounded-md p-3 text-sm break-all'>{value}</code>
+        <Alert>
+          <Icons.key />
+          <AlertDescription>Hãy sao chép và lưu ở nơi an toàn. Không gửi khóa này qua chat hay email.</AlertDescription>
+        </Alert>
+        <CopyField value={value} multiline />
         {extra}
         <DialogFooter>
-          <Button
-            variant='outline'
-            onClick={() => {
-              void navigator.clipboard.writeText(value ?? '');
-              toast.success('Đã sao chép');
-            }}
-          >
-            Sao chép
-          </Button>
-          <Button onClick={onClose}>Đã lưu, đóng</Button>
+          <Button onClick={onClose}>Tôi đã lưu</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

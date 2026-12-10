@@ -115,12 +115,28 @@ import {
   IconArrowForwardUp,
   IconList,
   IconListNumbers,
-  IconTable
+  IconTable,
+  IconRobot,
+  IconPlug,
+  IconMessages,
+  IconKey,
+  IconBook,
+  IconRefresh,
+  IconCopy,
+  IconRocket
 } from '@tabler/icons-react';
 
 export type Icon = React.ComponentType<IconProps>;
 
 export const Icons = {
+  robot: IconRobot,
+  plug: IconPlug,
+  messages: IconMessages,
+  key: IconKey,
+  book: IconBook,
+  refresh: IconRefresh,
+  copy: IconCopy,
+  rocket: IconRocket,
   // General
   alertCircle: IconAlertCircle,
   warning: IconAlertTriangle,

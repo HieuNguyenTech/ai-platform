@@ -1,26 +1,23 @@
 import { cookies } from 'next/headers';
+import { AppHeader } from '@/components/admin/app-header';
 import { AppSidebar } from '@/components/admin/app-sidebar';
-import { ThemeModeToggle } from '@/components/themes/theme-mode-toggle';
-import { Separator } from '@/components/ui/separator';
-import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { ConfirmProvider } from '@/components/admin/confirm';
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const defaultOpen = (await cookies()).get('sidebar_state')?.value !== 'false';
   return (
     <TooltipProvider>
-      <SidebarProvider defaultOpen={defaultOpen}>
-        <AppSidebar />
-        <SidebarInset>
-          <header className='flex h-14 items-center gap-2 border-b px-4'>
-            <SidebarTrigger />
-            <Separator orientation='vertical' className='h-4' />
-            <div className='flex-1' />
-            <ThemeModeToggle />
-          </header>
-          <div className='flex flex-1 flex-col gap-6 p-4 md:p-6'>{children}</div>
-        </SidebarInset>
-      </SidebarProvider>
+      <ConfirmProvider>
+        <SidebarProvider defaultOpen={defaultOpen}>
+          <AppSidebar />
+          <SidebarInset className='bg-muted/30'>
+            <AppHeader />
+            <main className='mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-8'>{children}</main>
+          </SidebarInset>
+        </SidebarProvider>
+      </ConfirmProvider>
     </TooltipProvider>
   );
 }

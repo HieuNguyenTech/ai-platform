@@ -1,0 +1,202 @@
+import { ApiSecurity, ApiTags } from '@nestjs/swagger';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { Pool } from 'pg';
+import { sha256 } from '../../common/text';
+import { InjectPool, toVector, withTx } from '../../db/db.module';
+import { AdminKeyGuard } from '../auth/key.guards';
+import { EmbedderService } from '../ingestion/embedder.service';
+
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const ID = (v: string) => {
+  if (!/^\d+$/.test(v)) throw new BadRequestException('invalid article id');
+  return Number(v);
+};
+const STATUSES = ['pending', 'indexed', 'failed', 'deleted'];
+
+/** Quản trị bài viết: xem, sửa nội dung, xem và sửa các đoạn đã tạo embedding. */
+@ApiTags('Admin')
+@ApiSecurity('admin-key')
+@Controller('api/v1/admin')
+@UseGuards(AdminKeyGuard)
+export class AdminArticlesController {
+  constructor(
+    @InjectPool() private readonly pool: Pool,
+    private readonly embedder: EmbedderService,
+  ) {}
+
+  @Get('sources/:id/articles')
+  async list(
+    @Param('id') sourceId: string,
+    @Query('q') q?: string,
+    @Query('status') status?: string,
+    @Query('language') language?: string,
+    @Query('limit') limitRaw?: string,
+    @Query('offset') offsetRaw?: string,
+  ) {
+    const limit = Math.min(Math.max(Number(limitRaw) || 20, 1), 100);
+    const offset = Math.max(Number(offsetRaw) || 0, 0);
+    const st = status && STATUSES.includes(status) ? status : null;
+    const lang = language || null;
+    const like = q?.trim() ? `%${q.trim()}%` : null;
+    const where = `a.source_id=$1 AND ($2::text IS NULL OR a.status=$2) AND ($3::text IS NULL OR a.language=$3)
+       AND ($4::text IS NULL OR a.title ILIKE $4 OR a.external_id ILIKE $4)
+       AND ($2::text IS NOT NULL OR a.status <> 'deleted')`;
+    const params = [sourceId, st, lang, like];
+    const [rows, total] = await Promise.all([
+      this.pool.query(
+        `SELECT a.id, a.external_id AS "externalId", a.source_type AS "sourceType", a.language, a.title,
+                a.category, a.visibility, a.status, a.source_version AS "sourceVersion",
+                a.updated_at AS "updatedAt", a.metadata->>'url' AS url,
+                (SELECT count(*)::int FROM article_chunks c WHERE c.article_id=a.id) AS "chunkCount"
+           FROM articles a WHERE ${where}
+          ORDER BY a.updated_at DESC, a.id DESC LIMIT $5 OFFSET $6`,
+        [...params, limit, offset],
+      ),
+      this.pool.query(`SELECT count(*)::int AS n FROM articles a WHERE ${where}`, params),
+    ]);
+    return { items: rows.rows.map((r) => ({ ...r, id: Number(r.id) })), total: total.rows[0].n, limit, offset };
+  }
+
+  @Get('articles/:id')
+  async get(@Param('id') idRaw: string) {
+    const id = ID(idRaw);
+    const { rows } = await this.pool.query(
+      `SELECT id, source_id AS "sourceId", source_type AS "sourceType", external_id AS "externalId", language,
+              title, content, summary, author, category, visibility, metadata, status,
+              source_version AS "sourceVersion", pipeline_version AS "pipelineVersion",
+              content_hash = indexed_hash AS "upToDate", published_at AS "publishedAt",
+              created_at AS "createdAt", updated_at AS "updatedAt"
+         FROM articles WHERE id=$1`,
+      [id],
+    );
+    if (!rows[0]) throw new NotFoundException('Không tìm thấy bài');
+    const [chunks, job] = await Promise.all([
+      this.pool.query(
+        `SELECT chunk_index AS "index", heading, content, embedding::text AS emb, created_at AS "createdAt"
+           FROM article_chunks WHERE article_id=$1 ORDER BY chunk_index`,
+        [id],
+      ),
+      this.pool.query(
+        `SELECT id, status, attempts, error_message AS "errorMessage", created_at AS "createdAt", completed_at AS "completedAt"
+           FROM ingestion_jobs WHERE article_id=$1 ORDER BY created_at DESC LIMIT 1`,
+        [id],
+      ),
+    ]);
+    return {
+      ...rows[0],
+      id: Number(rows[0].id),
+      chunks: chunks.rows.map(({ emb, ...c }) => ({ ...c, chars: c.content.length, embedding: preview(emb) })),
+      lastJob: job.rows[0] ?? null,
+    };
+  }
+
+  /** Sửa nội dung bài; bài được chia đoạn và tạo embedding lại. Nguồn gửi version mới hơn sẽ ghi đè. */
+  @Put('articles/:id')
+  async update(@Param('id') idRaw: string, @Body() body: any) {
+    const id = ID(idRaw);
+    if (!isStr(body?.title) || !body.title.trim()) throw new BadRequestException('Thiếu tiêu đề');
+    if (!isStr(body?.content) || !body.content.trim()) throw new BadRequestException('Thiếu nội dung');
+    return withTx(this.pool, async (c) => {
+      const cur = (await c.query(`SELECT * FROM articles WHERE id=$1 FOR UPDATE`, [id])).rows[0];
+      if (!cur) throw new NotFoundException('Không tìm thấy bài');
+      if (cur.status === 'deleted') throw new BadRequestException('Bài đã bị xóa');
+      const summary = isStr(body.summary) && body.summary.trim() ? body.summary : null;
+      const category = isStr(body.category) && body.category.trim() ? body.category.trim() : null;
+      const visibility = isStr(body.visibility) && body.visibility ? body.visibility : cur.visibility;
+      const metadata = { ...(cur.metadata ?? {}) };
+      if (Array.isArray(body.tags)) metadata.tags = body.tags.filter(isStr).map((t: string) => t.trim()).filter(Boolean);
+      if (isStr(body.url)) {
+        if (body.url.trim()) metadata.url = body.url.trim();
+        else delete metadata.url;
+      }
+      // Cùng công thức hash với API ingest để lần gửi lại giống hệt không tạo job thừa.
+      const hash = sha256(JSON.stringify([body.title, body.content, summary, category, visibility, metadata]));
+      if (hash === cur.content_hash) return { changed: false };
+      await c.query(
+        `UPDATE articles SET title=$2, content=$3, summary=$4, category=$5, visibility=$6, metadata=$7,
+                content_hash=$8, status='pending', updated_at=NOW() WHERE id=$1`,
+        [id, body.title, body.content, summary, category, visibility, metadata, hash],
+      );
+      const jobId = randomUUID();
+      await c.query(
+        `INSERT INTO ingestion_jobs (id, article_id, source_id, external_id, operation, source_version)
+         VALUES ($1,$2,$3,$4,'reindex',$5)`,
+        [jobId, id, cur.source_id, cur.external_id, cur.source_version],
+      );
+      return { changed: true, jobId };
+    });
+  }
+
+  /** Sửa một đoạn và tạo embedding lại ngay. Mất khi bài được chia đoạn lại (sửa bài, reindex, nguồn gửi bản mới). */
+  @Put('articles/:id/chunks/:index')
+  async updateChunk(@Param('id') idRaw: string, @Param('index') indexRaw: string, @Body() body: any) {
+    const id = ID(idRaw);
+    const index = Number(indexRaw);
+    if (!Number.isInteger(index) || index < 0) throw new BadRequestException('invalid chunk index');
+    if (!isStr(body?.content) || !body.content.trim()) throw new BadRequestException('Thiếu nội dung đoạn');
+    const heading = isStr(body.heading) && body.heading.trim() ? body.heading.trim() : null;
+    const a = (await this.pool.query(`SELECT title FROM articles WHERE id=$1`, [id])).rows[0];
+    if (!a) throw new NotFoundException('Không tìm thấy bài');
+    const [vector] = await this.embedder.embed([[a.title, heading, body.content].filter(Boolean).join('\n')]);
+    const { rowCount } = await this.pool.query(
+      `UPDATE article_chunks SET heading=$3, content=$4, embedding=$5::vector, created_at=NOW()
+        WHERE article_id=$1 AND chunk_index=$2`,
+      [id, index, heading, body.content, toVector(vector)],
+    );
+    if (!rowCount) throw new NotFoundException('Không tìm thấy đoạn');
+    return { ok: true, embedding: preview(toVector(vector)) };
+  }
+
+  @Post('articles/:id/reindex')
+  async reindex(@Param('id') idRaw: string) {
+    const id = ID(idRaw);
+    const { rows } = await this.pool.query(
+      `UPDATE articles SET indexed_hash=NULL, status=CASE WHEN status='deleted' THEN status ELSE 'pending' END
+        WHERE id=$1 RETURNING source_id, external_id, source_version, status`,
+      [id],
+    );
+    if (!rows[0]) throw new NotFoundException('Không tìm thấy bài');
+    if (rows[0].status === 'deleted') throw new BadRequestException('Bài đã bị xóa');
+    const jobId = randomUUID();
+    await this.pool.query(
+      `INSERT INTO ingestion_jobs (id, article_id, source_id, external_id, operation, source_version)
+       VALUES ($1,$2,$3,$4,'reindex',$5)`,
+      [jobId, id, rows[0].source_id, rows[0].external_id, rows[0].source_version],
+    );
+    return { jobId };
+  }
+
+  /** Ẩn bài khỏi chatbot. Nguồn gửi lại version mới hơn sẽ khôi phục. */
+  @Delete('articles/:id')
+  async remove(@Param('id') idRaw: string) {
+    const id = ID(idRaw);
+    return withTx(this.pool, async (c) => {
+      const { rowCount } = await c.query(
+        `UPDATE articles SET status='deleted', deleted_at=NOW(), indexed_hash=NULL, updated_at=NOW() WHERE id=$1`,
+        [id],
+      );
+      if (!rowCount) throw new NotFoundException('Không tìm thấy bài');
+      await c.query(`DELETE FROM article_chunks WHERE article_id=$1`, [id]);
+      return { ok: true };
+    });
+  }
+}
+
+function preview(text: string) {
+  const v = text.slice(1, -1).split(',').map(Number);
+  const norm = Math.sqrt(v.reduce((s, x) => s + x * x, 0));
+  return { dims: v.length, norm: Number(norm.toFixed(4)), head: v.slice(0, 12).map((x) => Number(x.toFixed(5))) };
+}

@@ -3,64 +3,54 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { PageHeader } from '@/components/admin/page-header';
 import { ChatSettingsDialog } from '@/components/admin/chat-settings-dialog';
+import { useConfirm } from '@/components/admin/confirm';
+import { DataTable } from '@/components/admin/data-table';
+import { FormField, splitList } from '@/components/admin/form-field';
+import { PageHeader } from '@/components/admin/page-header';
+import { RowActions } from '@/components/admin/row-actions';
 import { SecretDialog } from '@/components/admin/secret-dialog';
-import { Badge } from '@/components/ui/badge';
+import { Section } from '@/components/admin/section';
+import { StatusBadge } from '@/components/admin/status-badge';
+import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from '@/components/ui/table';
-import { api, formatDate, type Collection, type CollectionRules } from '@/lib/api';
+import { Separator } from '@/components/ui/separator';
+import { api, type Collection, type CollectionRules } from '@/lib/api';
+import { formatNumber, formatRelative } from '@/lib/format';
 
 const RULE_FIELDS: { key: keyof CollectionRules; label: string; placeholder: string }[] = [
-  { key: 'sourceIds', label: 'Nguồn', placeholder: 'blog, shop' },
+  { key: 'sourceIds', label: 'Nguồn', placeholder: 'gst-cms, shop' },
   { key: 'sourceTypes', label: 'Loại nội dung', placeholder: 'article' },
   { key: 'languages', label: 'Ngôn ngữ', placeholder: 'vi, en' },
-  { key: 'categories', label: 'Danh mục', placeholder: 'tin-tuc' },
-  { key: 'tags', label: 'Thẻ', placeholder: 'khuyen-mai' }
+  { key: 'categories', label: 'Danh mục', placeholder: 'Quy trình canh tác' },
+  { key: 'tags', label: 'Thẻ', placeholder: 'lúa, ngô' }
 ];
-
-const splitList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
 function RulesSummary({ rules }: { rules: CollectionRules }) {
   const parts = RULE_FIELDS.filter((f) => rules[f.key]?.length);
-  if (!parts.length) return <Badge variant='outline'>Toàn bộ dữ liệu</Badge>;
+  if (!parts.length) return <span className='text-amber-600 dark:text-amber-400'>Toàn bộ dữ liệu</span>;
   return (
     <div className='flex flex-wrap gap-1'>
       {parts.map((f) => (
-        <Badge key={f.key} variant='secondary'>
-          {f.label}: {rules[f.key]!.join(', ')}
-        </Badge>
+        <span key={f.key} className='bg-muted rounded-md px-1.5 py-0.5 text-xs'>
+          <span className='text-muted-foreground'>{f.label}:</span> {rules[f.key]!.join(', ')}
+        </span>
       ))}
     </div>
   );
 }
 
 type Editing = { mode: 'create' } | { mode: 'edit'; item: Collection };
-type Saved = Collection & { created: boolean; apiKey?: string; difyEndpointPath: string };
+type Saved = Collection & { created: boolean; apiKey?: string };
 
 export default function CollectionsPage() {
   const qc = useQueryClient();
+  const confirm = useConfirm();
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [deleting, setDeleting] = useState<Collection | null>(null);
   const [secret, setSecret] = useState<{ key: string; slug: string } | null>(null);
   const [chatSlug, setChatSlug] = useState<string | null>(null);
   const list = useQuery({ queryKey: ['collections'], queryFn: () => api<Collection[]>('collections') });
@@ -72,101 +62,129 @@ export default function CollectionsPage() {
     onSuccess: (r) => {
       setEditing(null);
       if (r.apiKey) setSecret({ key: r.apiKey, slug: r.slug });
-      else toast.success(`Đã lưu, khớp ${r.matchingArticles} bài`);
+      else toast.success(`Đã lưu. Chatbot đang đọc ${formatNumber(r.matchingArticles)} bài.`);
     },
     onError: (e) => toast.error(e.message),
     onSettled: refresh
   });
   const rotate = useMutation({
-    mutationFn: (slug: string) =>
-      api<{ slug: string; apiKey: string }>(`collections/${encodeURIComponent(slug)}/rotate-key`, { method: 'POST' }),
+    mutationFn: (slug: string) => api<{ slug: string; apiKey: string }>(`collections/${encodeURIComponent(slug)}/rotate-key`, { method: 'POST' }),
     onSuccess: (r) => setSecret({ key: r.apiKey, slug: r.slug }),
     onError: (e) => toast.error(e.message)
   });
   const remove = useMutation({
     mutationFn: (slug: string) => api(`collections/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      setDeleting(null);
-      toast.success('Đã xóa');
-    },
+    onSuccess: () => toast.success('Đã xóa chatbot'),
     onError: (e) => toast.error(e.message),
     onSettled: refresh
   });
 
   const current = editing?.mode === 'edit' ? editing.item : null;
+  const addButton = (
+    <Button onClick={() => setEditing({ mode: 'create' })}>
+      <Icons.add />
+      Thêm chatbot
+    </Button>
+  );
 
   return (
     <>
       <PageHeader
-        title='Chatbot (collection)'
-        description='Mỗi chatbot là một bộ lọc trên kho chung, có link và khóa riêng. Trong một trường là OR, giữa các trường là AND.'
-        action={<Button onClick={() => setEditing({ mode: 'create' })}>Thêm chatbot</Button>}
+        icon={Icons.robot}
+        title='Chatbot'
+        description='Mỗi chatbot đọc một phần của kho dữ liệu chung, chọn theo nguồn, ngôn ngữ, danh mục hoặc thẻ. Bấm “Chat và nhúng” để gắn Dify và lấy mã nhúng website.'
+        actions={addButton}
       />
-      <Card>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Slug</TableHead>
-                <TableHead>Tên</TableHead>
-                <TableHead>Luật lọc</TableHead>
-                <TableHead>Chat</TableHead>
-                <TableHead className='text-right'>Số bài khớp</TableHead>
-                <TableHead>Cập nhật</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.isLoading && (
-                <TableRow>
-                  <TableCell colSpan={7} className='text-muted-foreground text-center'>Đang tải…</TableCell>
-                </TableRow>
-              )}
-              {list.data?.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={7} className='text-muted-foreground text-center'>Chưa có chatbot nào</TableCell>
-                </TableRow>
-              )}
-              {list.data?.map((c) => (
-                <TableRow key={c.slug}>
-                  <TableCell className='font-mono text-sm'>{c.slug}</TableCell>
-                  <TableCell>{c.name}</TableCell>
-                  <TableCell><RulesSummary rules={c.rules} /></TableCell>
-                  <TableCell>
-                    <Badge variant={c.chatEnabled ? 'default' : 'outline'}>{c.chatEnabled ? 'Đang bật' : 'Tắt'}</Badge>
-                  </TableCell>
-                  <TableCell className='text-right tabular-nums'>{c.matchingArticles}</TableCell>
-                  <TableCell>{formatDate(c.updatedAt)}</TableCell>
-                  <TableCell>
-                    <div className='flex justify-end gap-2'>
-                      <Button size='sm' onClick={() => setChatSlug(c.slug)}>Chat & nhúng</Button>
-                      <Button size='sm' variant='outline' onClick={() => setEditing({ mode: 'edit', item: c })}>Sửa</Button>
-                      <Button
-                        size='sm'
-                        variant='outline'
-                        disabled={rotate.isPending}
-                        onClick={() => {
-                          if (confirm(`Cấp khóa mới cho "${c.slug}"? Khóa cũ mất hiệu lực ngay.`)) rotate.mutate(c.slug);
-                        }}
-                      >
-                        Cấp khóa mới
-                      </Button>
-                      <Button size='sm' variant='destructive' onClick={() => setDeleting(c)}>Xóa</Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          {list.error && <p className='text-destructive mt-2 text-sm'>{list.error.message}</p>}
-        </CardContent>
-      </Card>
+      <Section flush>
+        <DataTable
+          rows={list.data}
+          loading={list.isLoading}
+          error={list.error}
+          rowKey={(c) => c.slug}
+          empty={{
+            icon: Icons.robot,
+            title: 'Chưa có chatbot nào',
+            description: 'Tạo chatbot rồi chọn dữ liệu nó được phép đọc.',
+            action: addButton
+          }}
+          columns={[
+            {
+              key: 'name',
+              header: 'Chatbot',
+              cell: (c) => (
+                <div className='grid'>
+                  <span className='font-medium'>{c.name}</span>
+                  <span className='text-muted-foreground font-mono text-xs'>{c.slug}</span>
+                </div>
+              )
+            },
+            { key: 'rules', header: 'Dữ liệu được đọc', className: 'max-w-80 whitespace-normal', cell: (c) => <RulesSummary rules={c.rules} /> },
+            { key: 'count', header: 'Số bài', align: 'right', cell: (c) => formatNumber(c.matchingArticles) },
+            {
+              key: 'chat',
+              header: 'Chat',
+              cell: (c) => <StatusBadge status={c.chatEnabled ? 'enabled' : 'disabled'} />
+            },
+            { key: 'updated', header: 'Cập nhật', cell: (c) => <span className='text-muted-foreground'>{formatRelative(c.updatedAt)}</span> },
+            {
+              key: 'actions',
+              header: '',
+              align: 'right',
+              cell: (c) => (
+                <div className='flex justify-end gap-1'>
+                  <Button size='sm' variant='outline' onClick={() => setChatSlug(c.slug)}>
+                    <Icons.messages />
+                    Chat và nhúng
+                  </Button>
+                  <RowActions
+                    actions={[
+                      { label: 'Sửa dữ liệu được đọc', icon: Icons.edit, onClick: () => setEditing({ mode: 'edit', item: c }) },
+                      {
+                        label: 'Cấp khóa Knowledge mới',
+                        icon: Icons.key,
+                        onClick: async () => {
+                          if (
+                            await confirm({
+                              title: `Cấp khóa mới cho “${c.name}”?`,
+                              description: 'Khóa cũ (Dify External Knowledge, API chat phía server) mất hiệu lực ngay.',
+                              confirmLabel: 'Cấp khóa mới',
+                              destructive: true
+                            })
+                          )
+                            rotate.mutate(c.slug);
+                        }
+                      },
+                      'separator',
+                      {
+                        label: 'Xóa chatbot',
+                        icon: Icons.trash,
+                        destructive: true,
+                        onClick: async () => {
+                          if (
+                            await confirm({
+                              title: `Xóa chatbot “${c.name}”?`,
+                              description: 'Dify, widget và các hệ thống đang dùng khóa của chatbot này sẽ ngừng hoạt động. Dữ liệu bài viết không bị xóa.',
+                              confirmLabel: 'Xóa',
+                              destructive: true
+                            })
+                          )
+                            remove.mutate(c.slug);
+                        }
+                      }
+                    ]}
+                  />
+                </div>
+              )
+            }
+          ]}
+        />
+      </Section>
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-        <DialogContent className='sm:max-w-lg'>
+        <DialogContent className='sm:max-w-xl'>
           <form
             key={current?.slug ?? 'new'}
-            className='grid gap-4'
+            className='grid gap-5'
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
@@ -184,72 +202,68 @@ export default function CollectionsPage() {
             }}
           >
             <DialogHeader>
-              <DialogTitle>{current ? `Sửa ${current.slug}` : 'Thêm chatbot'}</DialogTitle>
+              <DialogTitle>{current ? `Sửa “${current.name}”` : 'Thêm chatbot'}</DialogTitle>
               <DialogDescription>
-                {current ? 'Khóa hiện tại giữ nguyên.' : 'Khóa API sẽ hiện một lần sau khi tạo.'}
+                {current ? 'Khóa hiện tại giữ nguyên.' : 'Sau khi tạo, bạn nhận khóa Knowledge để khai báo trong Dify.'}
               </DialogDescription>
             </DialogHeader>
-            {!current && (
-              <div className='grid gap-2'>
-                <Label htmlFor='slug'>Slug</Label>
-                <Input id='slug' name='slug' placeholder='tu-van-ban-hang' required pattern='[a-z0-9][a-z0-9_\-]{1,99}' />
-              </div>
-            )}
-            <div className='grid gap-2'>
-              <Label htmlFor='name'>Tên</Label>
-              <Input id='name' name='name' defaultValue={current?.name} required />
+            <div className='grid gap-4 sm:grid-cols-2'>
+              <FormField label='Tên chatbot' htmlFor='name'>
+                <Input id='name' name='name' defaultValue={current?.name} placeholder='Tư vấn kỹ thuật canh tác' required />
+              </FormField>
+              {!current && (
+                <FormField label='Mã (slug)' htmlFor='slug' hint='Dùng trong đường dẫn API, không đổi được.'>
+                  <Input id='slug' name='slug' placeholder='tu-van-canh-tac' required pattern='[a-z0-9][a-z0-9_\-]{1,99}' className='font-mono' />
+                </FormField>
+              )}
             </div>
-            <div className='grid gap-3 sm:grid-cols-2'>
+            <Separator />
+            <div className='grid gap-1'>
+              <span className='text-sm font-medium'>Dữ liệu chatbot được đọc</span>
+              <p className='text-muted-foreground text-xs'>
+                Nhiều giá trị cách nhau bằng dấu phẩy. Trong một ô là “hoặc”, giữa các ô là “và”. Để trống ô nào là không lọc theo ô đó.
+              </p>
+            </div>
+            <div className='grid gap-4 sm:grid-cols-2'>
               {RULE_FIELDS.map((f) => (
-                <div key={f.key} className='grid gap-2'>
-                  <Label htmlFor={f.key}>{f.label}</Label>
+                <FormField key={f.key} label={f.label} htmlFor={f.key}>
                   <Input id={f.key} name={f.key} placeholder={f.placeholder} defaultValue={current?.rules[f.key]?.join(', ')} />
-                </div>
+                </FormField>
               ))}
             </div>
-            <p className='text-muted-foreground text-xs'>Cách nhau bằng dấu phẩy. Để trống trường nào là không lọc theo trường đó.</p>
-            <Label className='flex items-center gap-2 font-normal'>
-              <Checkbox name='allowAll' />
-              Cho phép đọc toàn bộ dữ liệu khi không có luật nào
+            <Label className='flex items-start gap-2 font-normal'>
+              <Checkbox name='allowAll' className='mt-0.5' />
+              <span>
+                Cho phép đọc <b>toàn bộ</b> dữ liệu khi không điền ô nào
+              </span>
             </Label>
             <DialogFooter>
               <Button type='button' variant='outline' onClick={() => setEditing(null)}>Hủy</Button>
-              <Button type='submit' disabled={save.isPending}>Lưu</Button>
+              <Button type='submit' disabled={save.isPending}>{current ? 'Lưu thay đổi' : 'Tạo chatbot'}</Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Xóa chatbot {deleting?.slug}?</DialogTitle>
-            <DialogDescription>
-              Dify và các client đang dùng khóa của chatbot này sẽ không truy vấn được nữa. Dữ liệu bài viết không bị xóa.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant='outline' onClick={() => setDeleting(null)}>Hủy</Button>
-            <Button variant='destructive' disabled={remove.isPending} onClick={() => deleting && remove.mutate(deleting.slug)}>
-              Xóa
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ChatSettingsDialog slug={chatSlug} onClose={() => setChatSlug(null)} />
 
       <SecretDialog
-        title='Khóa API của chatbot'
+        title='Khóa Knowledge của chatbot'
+        description='Dùng cho Dify (External Knowledge API) và cho máy chủ gọi API chat.'
         value={secret?.key ?? null}
         onClose={() => setSecret(null)}
         extra={
           secret && (
-            <p className='text-muted-foreground text-sm'>
-              Trong Dify: API Endpoint = <code>{'<địa chỉ platform>'}/api/v1/kb/{secret.slug}</code>, API Key = khóa ở trên.
-            </p>
+            <div className='bg-muted/50 grid gap-1 rounded-lg p-3 text-sm'>
+              <span className='font-medium'>Khai báo trong Dify → Knowledge → External Knowledge API</span>
+              <span className='text-muted-foreground'>
+                Endpoint: <code className='font-mono text-xs'>http://gst-ai-app:3100/api/v1/kb/{secret.slug}</code>
+              </span>
+              <span className='text-muted-foreground'>API Key: khóa ở trên</span>
+            </div>
           )
         }
       />
-      <ChatSettingsDialog slug={chatSlug} onClose={() => setChatSlug(null)} />
     </>
   );
 }

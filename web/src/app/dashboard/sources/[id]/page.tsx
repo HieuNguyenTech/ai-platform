@@ -4,35 +4,65 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { use, useState } from 'react';
 import { toast } from 'sonner';
-import { CodeBlock } from '@/components/admin/code-block';
+import { useConfirm } from '@/components/admin/confirm';
+import { CodeBlock, CopyField } from '@/components/admin/copy';
 import { PageHeader } from '@/components/admin/page-header';
+import { Section } from '@/components/admin/section';
+import { SourceArticles } from '@/components/admin/source-articles';
+import { StatusBadge } from '@/components/admin/status-badge';
+import { Icons } from '@/components/icons';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { api, formatDate, type Source } from '@/lib/api';
-import {
-  curlSample,
-  nodeSample,
-  phpSample,
-  pythonSample,
-  samplePayload,
-  type IntegrationInfo
-} from '@/lib/integration-docs';
+import { api, type Source } from '@/lib/api';
+import { formatDate } from '@/lib/format';
+import { curlSample, nodeSample, phpSample, pythonSample, samplePayload, type IntegrationInfo } from '@/lib/integration-docs';
 
 type SourceDetail = Source & {
-  integration: {
-    baseUrl: string;
-    ingestPath: string;
-    maxItemsPerRequest: number;
-    maxBodyMb: number;
-    signatureWindowSec: number;
-  };
+  integration: { baseUrl: string; ingestPath: string; maxItemsPerRequest: number; maxBodyMb: number; signatureWindowSec: number };
 };
 
-function SecretCard({ sourceId }: { sourceId: string }) {
+function KeyValueTable({ rows, head }: { rows: [React.ReactNode, React.ReactNode][]; head?: [string, string] }) {
+  return (
+    <div className='overflow-hidden rounded-lg border'>
+      <Table>
+        {head && (
+          <TableHeader>
+            <TableRow className='bg-muted/40 hover:bg-muted/40'>
+              <TableHead className='w-56 ps-4'>{head[0]}</TableHead>
+              <TableHead className='pe-4'>{head[1]}</TableHead>
+            </TableRow>
+          </TableHeader>
+        )}
+        <TableBody>
+          {rows.map(([k, v], i) => (
+            <TableRow key={i} className='hover:bg-transparent'>
+              <TableCell className='w-56 ps-4 align-top font-medium whitespace-normal'>{k}</TableCell>
+              <TableCell className='text-muted-foreground pe-4 whitespace-normal'>{v}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <section className='grid gap-3'>
+      <h3 className='flex items-center gap-2 font-semibold'>
+        <span className='bg-primary/10 text-primary flex size-6 items-center justify-center rounded-full text-xs'>{n}</span>
+        {title}
+      </h3>
+      <div className='grid gap-3 text-sm'>{children}</div>
+    </section>
+  );
+}
+
+function KeysSection({ sourceId }: { sourceId: string }) {
+  const confirm = useConfirm();
   const [secret, setSecret] = useState<string | null>(null);
   const reveal = useMutation({
     mutationFn: () => api<{ secret: string }>(`sources/${encodeURIComponent(sourceId)}/secret`),
@@ -40,8 +70,7 @@ function SecretCard({ sourceId }: { sourceId: string }) {
     onError: (e) => toast.error(e.message)
   });
   const rotate = useMutation({
-    mutationFn: () =>
-      api<{ secret: string }>(`sources/${encodeURIComponent(sourceId)}/rotate-secret`, { method: 'POST' }),
+    mutationFn: () => api<{ secret: string }>(`sources/${encodeURIComponent(sourceId)}/rotate-secret`, { method: 'POST' }),
     onSuccess: (r) => {
       setSecret(r.secret);
       toast.success('Đã cấp secret mới. Cập nhật ngay trên hệ thống nguồn.');
@@ -50,57 +79,53 @@ function SecretCard({ sourceId }: { sourceId: string }) {
   });
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Khóa kết nối</CardTitle>
-        <CardDescription>Hệ thống nguồn dùng hai giá trị này để ký mọi request. Giữ secret ở phía server, không đưa vào trình duyệt hay app.</CardDescription>
-      </CardHeader>
-      <CardContent className='grid gap-4'>
-        <div className='grid gap-1'>
-          <span className='text-muted-foreground text-xs'>Source ID (header X-Source-Id)</span>
-          <code className='bg-muted rounded-md px-3 py-2 text-sm'>{sourceId}</code>
-        </div>
-        <div className='grid gap-1'>
-          <span className='text-muted-foreground text-xs'>Secret HMAC</span>
-          <div className='flex flex-wrap items-center gap-2'>
-            <code className='bg-muted min-w-0 flex-1 rounded-md px-3 py-2 text-sm break-all'>
-              {secret ?? '•'.repeat(32)}
-            </code>
-            {secret ? (
-              <>
-                <Button
-                  variant='outline'
-                  onClick={() => {
-                    void navigator.clipboard.writeText(secret);
-                    toast.success('Đã sao chép');
-                  }}
-                >
-                  Sao chép
-                </Button>
-                <Button variant='outline' onClick={() => setSecret(null)}>Ẩn</Button>
-              </>
-            ) : (
-              <Button variant='outline' disabled={reveal.isPending} onClick={() => reveal.mutate()}>
-                Hiện secret
+    <Section
+      title='Khóa kết nối'
+      description='Hệ thống nguồn dùng hai giá trị này để ký mọi request. Giữ secret ở phía server, không đưa vào trình duyệt hay ứng dụng di động.'
+      action={
+        <Button
+          variant='outline'
+          size='sm'
+          disabled={rotate.isPending}
+          onClick={async () => {
+            if (
+              await confirm({
+                title: 'Cấp secret mới?',
+                description: 'Secret cũ hết hiệu lực ngay. Hệ thống nguồn sẽ bị từ chối cho đến khi cập nhật secret mới.',
+                confirmLabel: 'Cấp secret mới',
+                destructive: true
+              })
+            )
+              rotate.mutate();
+          }}
+        >
+          <Icons.refresh />
+          Cấp secret mới
+        </Button>
+      }
+    >
+      <div className='grid gap-4 md:grid-cols-2'>
+        <CopyField label='Source ID' value={sourceId} hint='Gửi trong header X-Source-Id' />
+        <CopyField
+          label='Secret HMAC'
+          value={secret}
+          masked
+          onReveal={() => reveal.mutate()}
+          hint='Đặt vào biến môi trường GST_AI_SECRET trên máy chủ nguồn'
+          actions={
+            secret && (
+              <Button variant='ghost' size='sm' onClick={() => setSecret(null)}>
+                Ẩn
               </Button>
-            )}
-            <Button
-              variant='destructive'
-              disabled={rotate.isPending}
-              onClick={() => {
-                if (confirm('Cấp secret mới? Secret cũ hết hiệu lực ngay, hệ thống nguồn sẽ bị từ chối cho đến khi cập nhật.')) rotate.mutate();
-              }}
-            >
-              Cấp secret mới
-            </Button>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+            )
+          }
+        />
+      </div>
+    </Section>
   );
 }
 
-function Docs({ s }: { s: SourceDetail }) {
+function DocsSection({ s }: { s: SourceDetail }) {
   const info: IntegrationInfo = {
     sourceId: s.sourceId,
     sourceType: s.allowedTypes?.[0] ?? 'article',
@@ -108,82 +133,78 @@ function Docs({ s }: { s: SourceDetail }) {
     ingestPath: s.integration.ingestPath
   };
   const url = `${info.baseUrl}${info.ingestPath}`;
+  const code = (v: string) => <code className='bg-muted rounded px-1 py-0.5 font-mono text-xs'>{v}</code>;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Tài liệu tích hợp</CardTitle>
-        <CardDescription>
-          Hệ thống nguồn đẩy bài viết sang; platform tự chia đoạn, tạo embedding và đưa vào các chatbot có luật lọc khớp.
-          Gửi lại cùng bài với version lớn hơn để cập nhật.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className='grid gap-6 text-sm'>
+    <Section
+      title='Tài liệu tích hợp'
+      description='Hệ thống nguồn gửi bài sang; platform tự chia đoạn, tạo embedding và đưa vào các chatbot có luật lọc khớp. Gửi lại cùng bài với version lớn hơn để cập nhật.'
+    >
+      <div className='grid gap-8'>
         {s.integration.baseUrl.includes('localhost') && (
           <Alert>
+            <Icons.info />
             <AlertDescription>
               Địa chỉ trong ví dụ đang là {s.integration.baseUrl}. Đặt PUBLIC_BASE_URL trên server thành địa chỉ hệ thống nguồn gọi tới được.
             </AlertDescription>
           </Alert>
         )}
 
-        <section className='grid gap-2'>
-          <h3 className='font-semibold'>1. Gọi API</h3>
-          <Table>
-            <TableBody>
-              <TableRow><TableCell className='w-48 font-medium'>Thêm hoặc cập nhật</TableCell><TableCell><code>POST {url}</code></TableCell></TableRow>
-              <TableRow><TableCell className='font-medium'>Xóa bài</TableCell><TableCell><code>DELETE {url}/:id?sourceType=…&version=…&language=vi</code></TableCell></TableRow>
-              <TableRow><TableCell className='font-medium'>Xem bài đã đẩy</TableCell><TableCell><code>GET {url}?status=&language=&limit=&cursor=</code></TableCell></TableRow>
-              <TableRow><TableCell className='font-medium'>Giới hạn</TableCell><TableCell>{s.integration.maxItemsPerRequest} bài mỗi request, body tối đa {s.integration.maxBodyMb} MB</TableCell></TableRow>
-              <TableRow><TableCell className='font-medium'>Loại nội dung (sourceType)</TableCell><TableCell>{s.allowedTypes?.length ? s.allowedTypes.join(', ') : 'Mọi loại'}</TableCell></TableRow>
-            </TableBody>
-          </Table>
-        </section>
+        <Step n={1} title='Gọi API'>
+          <KeyValueTable
+            rows={[
+              ['Thêm hoặc cập nhật bài', code(`POST ${url}`)],
+              ['Xóa bài', code(`DELETE ${url}/:id?sourceType=…&version=…&language=vi`)],
+              ['Xem bài đã gửi', code(`GET ${url}?status=&language=&limit=&cursor=`)],
+              ['Giới hạn', `${s.integration.maxItemsPerRequest} bài mỗi request, body tối đa ${s.integration.maxBodyMb} MB`],
+              ['Loại nội dung (sourceType)', s.allowedTypes?.length ? s.allowedTypes.join(', ') : 'Mọi loại']
+            ]}
+          />
+        </Step>
 
-        <section className='grid gap-2'>
-          <h3 className='font-semibold'>2. Ký request (HMAC-SHA256)</h3>
-          <p>Mỗi request gửi 4 header. Chữ ký là HMAC-SHA256 dạng hex, khóa là secret, nội dung là 5 phần nối bằng ký tự xuống dòng:</p>
-          <CodeBlock label='Chuỗi cần ký' code={'timestamp + "\\n" + nonce + "\\n" + METHOD + "\\n" + pathAndQuery + "\\n" + rawBody'} />
-          <Table>
-            <TableHeader>
-              <TableRow><TableHead>Header</TableHead><TableHead>Giá trị</TableHead></TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow><TableCell><code>X-Source-Id</code></TableCell><TableCell><code>{s.sourceId}</code></TableCell></TableRow>
-              <TableRow><TableCell><code>X-Timestamp</code></TableCell><TableCell>Unix time tính bằng giây; lệch quá {s.integration.signatureWindowSec} giây so với server sẽ bị từ chối</TableCell></TableRow>
-              <TableRow><TableCell><code>X-Nonce</code></TableCell><TableCell>Chuỗi ngẫu nhiên mỗi request (khuyến nghị)</TableCell></TableRow>
-              <TableRow><TableCell><code>X-Signature</code></TableCell><TableCell>Chữ ký hex, chữ thường</TableCell></TableRow>
-            </TableBody>
-          </Table>
+        <Step n={2} title='Ký request bằng HMAC-SHA256'>
+          <p className='text-muted-foreground'>
+            Mỗi request gửi 4 header. Chữ ký là HMAC-SHA256 dạng hex, khóa là secret, nội dung là 5 phần nối bằng ký tự xuống dòng:
+          </p>
+          <CodeBlock label='Chuỗi cần ký' code={'timestamp\\nnonce\\nMETHOD\\npathAndQuery\\nrawBody'} />
+          <KeyValueTable
+            head={['Header', 'Giá trị']}
+            rows={[
+              [code('X-Source-Id'), code(s.sourceId)],
+              [code('X-Timestamp'), `Unix time (giây). Lệch quá ${s.integration.signatureWindowSec} giây so với server sẽ bị từ chối`],
+              [code('X-Nonce'), 'Chuỗi ngẫu nhiên cho mỗi request (khuyến nghị)'],
+              [code('X-Signature'), 'Chữ ký hex, chữ thường']
+            ]}
+          />
           <ul className='text-muted-foreground list-disc space-y-1 ps-5'>
-            <li><b>pathAndQuery</b> là đường dẫn cùng query đúng như gửi đi, không gồm tên miền (ví dụ <code>{info.ingestPath}</code>).</li>
-            <li><b>rawBody</b> phải là đúng chuỗi byte gửi đi. Request GET và DELETE dùng chuỗi rỗng.</li>
+            <li>
+              <b className='text-foreground'>pathAndQuery</b>: đường dẫn kèm query đúng như gửi đi, không gồm tên miền (ví dụ {code(info.ingestPath)}).
+            </li>
+            <li>
+              <b className='text-foreground'>rawBody</b>: đúng chuỗi byte gửi đi; request GET và DELETE dùng chuỗi rỗng.
+            </li>
             <li>Đồng hồ máy chủ nguồn cần đồng bộ (NTP).</li>
           </ul>
-        </section>
+        </Step>
 
-        <section className='grid gap-2'>
-          <h3 className='font-semibold'>3. Nội dung gửi</h3>
-          <CodeBlock label='JSON' code={samplePayload(info)} />
-          <Table>
-            <TableHeader>
-              <TableRow><TableHead>Trường</TableHead><TableHead>Bắt buộc</TableHead><TableHead>Ý nghĩa</TableHead></TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow><TableCell><code>id</code></TableCell><TableCell>Có</TableCell><TableCell>Mã bài ở hệ thống nguồn (chuỗi)</TableCell></TableRow>
-              <TableRow><TableCell><code>language</code></TableCell><TableCell>Có</TableCell><TableCell><code>vi</code> hoặc <code>en</code>; cùng một id có thể có nhiều ngôn ngữ</TableCell></TableRow>
-              <TableRow><TableCell><code>title</code>, <code>content</code></TableCell><TableCell>Có</TableCell><TableCell>Nội dung là HTML hoặc văn bản; thẻ h1-h3 được dùng để chia đoạn</TableCell></TableRow>
-              <TableRow><TableCell><code>version</code></TableCell><TableCell>Có</TableCell><TableCell>Số tăng dần, thường là updatedAt tính bằng ms. Bản có version nhỏ hơn hoặc bằng bản đang lưu sẽ bị bỏ qua</TableCell></TableRow>
-              <TableRow><TableCell><code>category</code>, <code>metadata.tags</code></TableCell><TableCell>Không</TableCell><TableCell>Dùng cho luật lọc của chatbot</TableCell></TableRow>
-              <TableRow><TableCell><code>visibility</code></TableCell><TableCell>Không</TableCell><TableCell>Chỉ bài <code>public</code> được chatbot dùng</TableCell></TableRow>
-              <TableRow><TableCell><code>metadata.url</code></TableCell><TableCell>Không</TableCell><TableCell>Link bài gốc, chatbot có thể dẫn nguồn</TableCell></TableRow>
-            </TableBody>
-          </Table>
-        </section>
+        <Step n={3} title='Nội dung gửi'>
+          <CodeBlock label='body.json' code={samplePayload(info)} />
+          <KeyValueTable
+            head={['Trường', 'Ý nghĩa']}
+            rows={[
+              [<>{code('id')} · bắt buộc</>, 'Mã bài ở hệ thống nguồn (chuỗi)'],
+              [<>{code('language')} · bắt buộc</>, <>{code('vi')} hoặc {code('en')}; cùng một id có thể có nhiều ngôn ngữ</>],
+              [<>{code('title')}, {code('content')} · bắt buộc</>, 'Nội dung là HTML hoặc văn bản; thẻ h1-h3 dùng để chia đoạn'],
+              [<>{code('version')} · bắt buộc</>, 'Số tăng dần, thường là updatedAt tính bằng ms. Bản có version không lớn hơn bản đang lưu sẽ bị bỏ qua'],
+              [<>{code('category')}, {code('metadata.tags')}</>, 'Dùng cho luật lọc của chatbot'],
+              [code('visibility'), <>Chỉ bài {code('public')} được chatbot dùng</>],
+              [code('metadata.url'), 'Link bài gốc, chatbot có thể dẫn nguồn']
+            ]}
+          />
+        </Step>
 
-        <section className='grid gap-2'>
-          <h3 className='font-semibold'>4. Code mẫu</h3>
-          <p className='text-muted-foreground'>Secret đọc từ biến môi trường <code>GST_AI_SECRET</code>; đừng ghi thẳng vào code.</p>
+        <Step n={4} title='Code mẫu'>
+          <p className='text-muted-foreground'>Secret đọc từ biến môi trường {code('GST_AI_SECRET')}; đừng ghi thẳng vào code.</p>
           <Tabs defaultValue='node'>
             <TabsList>
               <TabsTrigger value='node'>Node.js</TabsTrigger>
@@ -196,28 +217,26 @@ function Docs({ s }: { s: SourceDetail }) {
             <TabsContent value='python'><CodeBlock label='gst_ai.py' code={pythonSample(info)} /></TabsContent>
             <TabsContent value='curl'><CodeBlock label='test.sh' code={curlSample(info)} /></TabsContent>
           </Tabs>
-        </section>
+        </Step>
 
-        <section className='grid gap-2'>
-          <h3 className='font-semibold'>5. Phản hồi và lỗi thường gặp</h3>
-          <Table>
-            <TableHeader>
-              <TableRow><TableHead className='w-24'>Mã</TableHead><TableHead>Ý nghĩa</TableHead></TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow><TableCell>202</TableCell><TableCell>Đã nhận. Body có <code>accepted</code>, <code>ignored</code> (version cũ hoặc nội dung không đổi), <code>failed</code> và kết quả từng bài; bài được xử lý ngầm trong vài giây</TableCell></TableRow>
-              <TableRow><TableCell>400</TableCell><TableCell>Body sai: thiếu trường, sourceId không khớp X-Source-Id, sourceType không được phép, quá số bài mỗi request</TableCell></TableRow>
-              <TableRow><TableCell>401</TableCell><TableCell>Chữ ký sai (thường do ký khác body gửi đi, sai path), timestamp lệch giờ, hoặc nguồn không tồn tại hoặc đã tắt</TableCell></TableRow>
-              <TableRow><TableCell>413</TableCell><TableCell>Body quá {s.integration.maxBodyMb} MB, hãy chia nhỏ batch</TableCell></TableRow>
-            </TableBody>
-          </Table>
+        <Step n={5} title='Phản hồi và lỗi thường gặp'>
+          <KeyValueTable
+            head={['Mã', 'Ý nghĩa']}
+            rows={[
+              [<StatusBadge key='202' label='202' tone='success' />, <>Đã nhận. Body có {code('accepted')}, {code('ignored')} (version cũ hoặc nội dung không đổi), {code('failed')} và kết quả từng bài; bài được xử lý ngầm trong vài giây.</>],
+              [<StatusBadge key='400' label='400' tone='warning' />, 'Body sai: thiếu trường, sourceId không khớp X-Source-Id, sourceType không được phép, quá số bài mỗi request.'],
+              [<StatusBadge key='401' label='401' tone='danger' />, 'Chữ ký sai (thường do ký khác body gửi đi hoặc sai path), timestamp lệch giờ, hoặc nguồn không tồn tại hay đã tắt.'],
+              [<StatusBadge key='413' label='413' tone='danger' />, `Body quá ${s.integration.maxBodyMb} MB, hãy chia nhỏ batch.`]
+            ]}
+          />
           <p className='text-muted-foreground'>
-            Tiến độ xử lý xem ở trang <Link href='/dashboard' className='underline'>Tổng quan</Link> và{' '}
-            <Link href='/dashboard/jobs' className='underline'>Job lỗi</Link>. Gửi lại cùng dữ liệu không tạo bản trùng.
+            Theo dõi tiến độ ở{' '}
+            <Link href='/dashboard' className='text-foreground underline underline-offset-4'>Tổng quan</Link> và{' '}
+            <Link href='/dashboard/jobs' className='text-foreground underline underline-offset-4'>Job lỗi</Link>. Gửi lại cùng dữ liệu không tạo bản trùng.
           </p>
-        </section>
-      </CardContent>
-    </Card>
+        </Step>
+      </div>
+    </Section>
   );
 }
 
@@ -229,23 +248,43 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
   return (
     <>
       <PageHeader
-        title={s ? s.name : id}
-        description={s ? `Nguồn ${s.sourceId} · tạo ${formatDate(s.createdAt)}` : undefined}
-        action={
+        icon={Icons.plug}
+        title={s ? s.name : <Skeleton className='h-7 w-48' />}
+        description={
+          s && (
+            <span className='flex flex-wrap items-center gap-2'>
+              <span className='font-mono'>{s.sourceId}</span>·<StatusBadge status={s.status} />·<span>tạo {formatDate(s.createdAt)}</span>
+            </span>
+          )
+        }
+        actions={
           <Button variant='outline' nativeButton={false} render={<Link href='/dashboard/sources' />}>
-            Quay lại
+            <Icons.chevronLeft />
+            Danh sách nguồn
           </Button>
         }
       />
       {source.error && <p className='text-destructive text-sm'>{source.error.message}</p>}
       {s && (
-        <>
-          <div>
-            <Badge variant={s.status === 'active' ? 'secondary' : 'outline'}>{s.status}</Badge>
-          </div>
-          <SecretCard sourceId={s.sourceId} />
-          <Docs s={s} />
-        </>
+        <Tabs defaultValue='articles' className='gap-6'>
+          <TabsList>
+            <TabsTrigger value='articles'>
+              <Icons.post />
+              Bài viết
+            </TabsTrigger>
+            <TabsTrigger value='keys'>
+              <Icons.book />
+              Khóa và tài liệu
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value='articles'>
+            <SourceArticles sourceId={s.sourceId} />
+          </TabsContent>
+          <TabsContent value='keys' className='grid gap-6'>
+            <KeysSection sourceId={s.sourceId} />
+            <DocsSection s={s} />
+          </TabsContent>
+        </Tabs>
       )}
     </>
   );
