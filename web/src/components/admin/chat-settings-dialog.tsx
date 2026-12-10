@@ -69,6 +69,11 @@ function SettingsForm({ settings, onDone }: { settings: ChatSettings; onDone: ()
           allowedOrigins: splitList(String(f.get('allowedOrigins') ?? '')),
           widget: {
             title: String(f.get('title') ?? ''),
+            subtitle: String(f.get('subtitle') ?? ''),
+            suggestions: String(f.get('suggestions') ?? '')
+              .split('\n')
+              .map((x) => x.trim())
+              .filter(Boolean),
             greeting: String(f.get('greeting') ?? ''),
             placeholder: String(f.get('placeholder') ?? ''),
             color,
@@ -112,11 +117,29 @@ function SettingsForm({ settings, onDone }: { settings: ChatSettings; onDone: ()
         <FormField label='Tiêu đề khung chat' htmlFor='title'>
           <Input id='title' name='title' defaultValue={settings.widget.title} placeholder={settings.name} />
         </FormField>
+        <FormField label='Dòng mô tả dưới tiêu đề' htmlFor='subtitle' optional>
+          <Input id='subtitle' name='subtitle' defaultValue={settings.widget.subtitle} placeholder='Trực tuyến · trả lời ngay' />
+        </FormField>
         <FormField label='Gợi ý ô nhập' htmlFor='placeholder'>
           <Input id='placeholder' name='placeholder' defaultValue={settings.widget.placeholder} placeholder='Nhập câu hỏi…' />
         </FormField>
         <FormField label='Lời chào' htmlFor='greeting' className='sm:col-span-2'>
           <Textarea id='greeting' name='greeting' rows={2} defaultValue={settings.widget.greeting} placeholder='Xin chào! Tôi có thể giúp gì cho bạn?' />
+        </FormField>
+        <FormField
+          label='Câu hỏi gợi ý'
+          htmlFor='suggestions'
+          optional
+          className='sm:col-span-2'
+          hint='Mỗi dòng một câu, tối đa 6. Hiện thành nút bấm khi người dùng chưa hỏi gì.'
+        >
+          <Textarea
+            id='suggestions'
+            name='suggestions'
+            rows={3}
+            defaultValue={settings.widget.suggestions?.join('\n')}
+            placeholder={'Gieo mạ khi nào là tốt nhất?\nCách bón phân cho ngô?'}
+          />
         </FormField>
         <FormField label='Màu chủ đạo' htmlFor='color'>
           <div className='flex gap-2'>

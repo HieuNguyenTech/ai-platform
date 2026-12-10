@@ -7,7 +7,11 @@ import { InjectPool } from '../../db/db.module';
 
 export interface WidgetConfig {
   title?: string;
+  /** Dòng nhỏ dưới tiêu đề, ví dụ "Thường trả lời trong vài giây". */
+  subtitle?: string;
   greeting?: string;
+  /** Câu hỏi gợi ý hiện khi chưa có tin nhắn (tối đa 6). */
+  suggestions?: string[];
   placeholder?: string;
   color?: string;
   position?: 'right' | 'left';
@@ -73,8 +77,18 @@ function parseWidget(input: unknown): WidgetConfig {
   if (color && !/^#[0-9a-f]{3,8}$/i.test(color)) throw new BadRequestException('widget.color must be a hex color like #16a34a');
   const position = str('position', 10);
   if (position && position !== 'right' && position !== 'left') throw new BadRequestException('widget.position must be right or left');
+  let suggestions: string[] | undefined;
+  if (w.suggestions !== undefined && w.suggestions !== null) {
+    if (!Array.isArray(w.suggestions) || !w.suggestions.every((x) => typeof x === 'string' && x.length <= 120)) {
+      throw new BadRequestException('widget.suggestions must be string[] (<= 120 chars each)');
+    }
+    suggestions = w.suggestions.map((x: string) => x.trim()).filter(Boolean).slice(0, 6);
+    if (!suggestions.length) suggestions = undefined;
+  }
   return {
     title: str('title', 80),
+    subtitle: str('subtitle', 120),
+    suggestions,
     greeting: str('greeting', 500),
     placeholder: str('placeholder', 120),
     color,

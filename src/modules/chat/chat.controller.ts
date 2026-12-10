@@ -39,7 +39,9 @@ class ChatBodyDto {
 
 class WidgetDto {
   @ApiPropertyOptional({ example: 'Trợ lý GST' }) title?: string;
+  @ApiPropertyOptional({ example: 'Thường trả lời trong vài giây' }) subtitle?: string;
   @ApiPropertyOptional({ example: 'Xin chào! Tôi có thể giúp gì cho bạn?' }) greeting?: string;
+  @ApiPropertyOptional({ type: [String], example: ['Gieo mạ khi nào?', 'Bón phân cho ngô thế nào?'] }) suggestions?: string[];
   @ApiPropertyOptional({ example: 'Nhập câu hỏi…' }) placeholder?: string;
   @ApiPropertyOptional({ example: '#16a34a' }) color?: string;
   @ApiPropertyOptional({ enum: ['right', 'left'] }) position?: 'right' | 'left';

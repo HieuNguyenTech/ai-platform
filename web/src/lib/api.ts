@@ -62,6 +62,8 @@ export type FailedJob = {
 
 export type WidgetConfig = {
   title?: string;
+  subtitle?: string;
+  suggestions?: string[];
   greeting?: string;
   placeholder?: string;
   color?: string;
