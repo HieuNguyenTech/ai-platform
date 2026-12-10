@@ -141,3 +141,19 @@ docker compose --profile embeddings up -d --build
 
 Cập nhật phiên bản mới: `git pull && docker compose up -d --build app`. Container tự chạy migration (`node dist/db/migrate.js`) mỗi lần khởi động rồi mới bật app; migration đã áp dụng thì bỏ qua.
 Nếu embedding chạy ở máy/URL khác, đặt `EMBEDDING_BASE_URL_DOCKER` trong `.env`.
+
+## Chat qua platform và widget nhúng (Dify ẩn phía sau)
+
+Người dùng và website chỉ gọi platform; platform gọi Service API của Dify trong mạng nội bộ.
+
+1. `.env`: `DIFY_BASE_URL` (Service API của Dify, kèm `/v1`), `ENCRYPTION_KEY` (chuỗi ngẫu nhiên dài, dùng để mã hóa khóa app Dify), `PUBLIC_BASE_URL` (địa chỉ công khai của platform, dùng để sinh mã nhúng).
+2. Trong Dify: tạo app Chatbot, nối Knowledge tới collection như mục trên, mở API Access và tạo API Key.
+3. Trang quản trị (`web`, cổng 3200): Chatbot (collection) → **Chat & nhúng**: dán khóa app Dify, khai báo website được phép nhúng, chỉnh tiêu đề, lời chào, màu; lưu rồi sao chép mã nhúng:
+   ```html
+   <script src="https://<platform>/widget.js" data-bot="<slug>" data-key="pk_..." defer></script>
+   ```
+4. Server khác gọi thẳng: `POST /api/v1/chat/<slug>` với `Authorization: Bearer <khóa bí mật của collection>`, body `{"message": "...", "conversationId": "...", "user": "..."}`.
+   Mặc định trả SSE (`start`, `delta`, `replace`, `done`, `error`); `"stream": false` trả JSON một lần.
+
+- Khóa công khai `pk_...` chỉ dùng được từ các Origin đã khai báo; giới hạn `CHAT_RATE_LIMIT_PER_MIN` câu hỏi mỗi phút cho một IP trên một chatbot (đếm trong bộ nhớ, mỗi instance một bộ đếm).
+- Mọi câu hỏi, câu trả lời, token và thời gian xử lý được lưu; xem ở trang **Hội thoại**.

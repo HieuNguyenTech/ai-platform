@@ -20,6 +20,9 @@ services:
       # Ghi đè cho mạng nội bộ của compose (không dùng localhost trong container)
       DATABASE_URL: postgres://gst:gst@postgres:5432/gst_ai
       EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL_DOCKER:-http://embeddings:80/v1}
+    # Dify chạy ngoài compose này: trên máy dùng host.docker.internal; trên server nối chung network docker
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "3100:3100"
     depends_on:
@@ -35,7 +38,7 @@ services:
       # Đặt true khi chạy sau HTTPS
       COOKIE_SECURE: ${WEB_COOKIE_SECURE:-false}
     ports:
-      - "3000:3000"
+      - "${WEB_PORT:-3200}:3000"
     depends_on:
       - app
 

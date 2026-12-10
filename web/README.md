@@ -10,9 +10,9 @@ Trang: Tổng quan (trạng thái, reindex), Nguồn dữ liệu, Chatbot (colle
 ```bash
 cp env.example.txt .env.local   # BACKEND_URL trỏ tới API platform
 npm install
-npm run dev                     # http://localhost:3000
+npm run dev                     # http://localhost:3200
 ```
 
 ## Docker
 
-Chạy cùng platform từ thư mục gốc: `docker compose up -d --build` (service `web`, cổng 3000).
+Chạy cùng platform từ thư mục gốc: `docker compose up -d --build` (service `web`, cổng 3200).
