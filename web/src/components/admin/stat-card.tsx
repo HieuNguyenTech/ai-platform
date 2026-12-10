@@ -28,7 +28,7 @@ export function StatCard({
   loading?: boolean;
 }) {
   return (
-    <Card className='flex-row items-center gap-4 px-5 py-4'>
+    <Card className='from-primary/5 to-card flex-row items-center gap-4 bg-gradient-to-t px-5 py-4 shadow-xs'>
       {Icon && (
         <div className={cn('flex size-11 shrink-0 items-center justify-center rounded-xl', TONE[tone])}>
           <Icon className='size-5' />

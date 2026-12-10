@@ -24,6 +24,7 @@ export type Source = {
   status: string;
   allowedTypes: string[];
   createdAt: string;
+  articleCount?: number;
 };
 
 export type CollectionRules = Partial<
@@ -140,3 +141,7 @@ export type ArticleDetail = Omit<ArticleRow, 'url' | 'chunkCount'> & {
   chunks: ArticleChunk[];
   lastJob: { id: string; status: string; attempts: number; errorMessage: string | null; createdAt: string } | null;
 };
+
+export type PageMeta = { total: number; page: number; limit: number; totalPages: number };
+/** Dạng trả về của mọi API danh sách. */
+export type Paginated<T> = { data: T[]; meta: PageMeta };

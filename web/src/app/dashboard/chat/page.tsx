@@ -2,15 +2,15 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { DataTable } from '@/components/admin/data-table';
+import { DataTable } from '@/components/data-table/data-table';
+import { FilterSelect } from '@/components/data-table/filter-select';
+import { useListParams } from '@/hooks/use-list-params';
 import { PageHeader } from '@/components/admin/page-header';
-import { Section } from '@/components/admin/section';
 import { StatCard } from '@/components/admin/stat-card';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { api, type ChatMessage, type ChatStats, type Collection } from '@/lib/api';
+import { api, type ChatMessage, type ChatStats, type Collection, type Paginated } from '@/lib/api';
 import { formatDate, formatDuration, formatNumber, formatRelative } from '@/lib/format';
 
 type Turn = Pick<ChatMessage, 'id' | 'query' | 'answer' | 'status' | 'errorMessage' | 'createdAt'>;
@@ -42,13 +42,14 @@ function Transcript({ id, onClose }: { id: string | null; onClose: () => void })
 }
 
 export default function ChatLogPage() {
-  const [slug, setSlug] = useState('');
+  const list = useListParams({ filterKeys: ['slug', 'status', 'channel'] });
   const [open, setOpen] = useState<string | null>(null);
-  const collections = useQuery({ queryKey: ['collections'], queryFn: () => api<Collection[]>('collections') });
+  const collections = useQuery({ queryKey: ['collections', 'all'], queryFn: () => api<Paginated<Collection>>('collections?limit=100'), select: (r) => r.data });
   const stats = useQuery({ queryKey: ['chat-stats'], queryFn: () => api<ChatStats[]>('chat/stats') });
   const messages = useQuery({
-    queryKey: ['chat-messages', slug],
-    queryFn: () => api<ChatMessage[]>(`chat/messages?limit=100${slug ? `&slug=${encodeURIComponent(slug)}` : ''}`),
+    queryKey: ['chat-messages', list.query],
+    queryFn: () => api<Paginated<ChatMessage>>(`chat/messages?${list.query}`),
+    placeholderData: (prev) => prev,
     refetchInterval: 15_000
   });
   const total = (k: 'conversations' | 'messages' | 'errors' | 'totalTokens') => (stats.data ?? []).reduce((n, s) => n + s[k], 0);
@@ -69,55 +70,72 @@ export default function ChatLogPage() {
         <StatCard icon={Icons.sparkles} tone='warning' label='Token đã dùng' value={formatNumber(total('totalTokens'))} hint='tổng các chatbot' loading={stats.isLoading} />
       </div>
 
-      <Section
-        flush
-        title='Câu hỏi gần nhất'
-        description='100 câu mới nhất, tự làm mới mỗi 15 giây.'
-        action={
-          <NativeSelect value={slug} onChange={(e) => setSlug(e.target.value)} aria-label='Lọc theo chatbot'>
-            <NativeSelectOption value=''>Tất cả chatbot</NativeSelectOption>
-            {collections.data?.map((c) => (
-              <NativeSelectOption key={c.slug} value={c.slug}>{c.name}</NativeSelectOption>
-            ))}
-          </NativeSelect>
+      <DataTable
+        list={list}
+        data={messages.data?.data}
+        meta={messages.data?.meta}
+        searchPlaceholder='Tìm trong câu hỏi, câu trả lời…'
+        filters={
+          <>
+            <FilterSelect
+              label='Mọi chatbot'
+              items={(collections.data ?? []).map((c) => ({ value: c.slug, label: c.name }))}
+              value={list.filters.slug}
+              onChange={(slug) => list.set({ slug })}
+            />
+            <FilterSelect
+              label='Mọi kết quả'
+              items={[
+                { value: 'done', label: 'Hoàn tất' },
+                { value: 'error', label: 'Lỗi' }
+              ]}
+              value={list.filters.status}
+              onChange={(status) => list.set({ status })}
+            />
+            <FilterSelect
+              label='Mọi kênh'
+              items={[
+                { value: 'widget', label: 'Widget' },
+                { value: 'api', label: 'API' }
+              ]}
+              value={list.filters.channel}
+              onChange={(channel) => list.set({ channel })}
+            />
+          </>
         }
-      >
-        <DataTable
-          rows={messages.data}
-          loading={messages.isLoading}
-          error={messages.error}
-          rowKey={(m) => m.id}
-          onRowClick={(m) => setOpen(m.conversationId)}
-          empty={{ icon: Icons.messages, title: 'Chưa có câu hỏi nào', description: 'Khi người dùng chat qua widget hoặc API, câu hỏi sẽ hiện ở đây.' }}
-          columns={[
-            { key: 'time', header: 'Thời gian', cell: (m) => <span className='text-muted-foreground whitespace-nowrap' title={formatDate(m.createdAt)}>{formatRelative(m.createdAt)}</span> },
-            { key: 'bot', header: 'Chatbot', cell: (m) => <span className='font-medium'>{nameOf(m.slug)}</span> },
-            {
-              key: 'qa',
-              header: 'Câu hỏi và trả lời',
-              className: 'max-w-md',
-              cell: (m) => (
-                <div className='grid min-w-0 gap-0.5'>
-                  <span className='truncate font-medium' title={m.query}>{m.query}</span>
-                  {m.status === 'error' ? (
-                    <span className='text-destructive truncate text-xs' title={m.errorMessage ?? ''}>{m.errorMessage ?? 'Lỗi'}</span>
-                  ) : (
-                    <span className='text-muted-foreground truncate text-xs' title={m.answer}>{m.answer}</span>
-                  )}
-                </div>
-              )
-            },
-            {
-              key: 'ch',
-              header: 'Kênh',
-              cell: (m) => <StatusBadge label={m.channel === 'widget' ? 'Widget' : 'API'} tone={m.channel === 'widget' ? 'info' : 'neutral'} title={m.origin ?? ''} />
-            },
-            { key: 'st', header: 'Kết quả', cell: (m) => <StatusBadge status={m.status} /> },
-            { key: 'tk', header: 'Token', align: 'right', cell: (m) => formatNumber(m.totalTokens) },
-            { key: 'lat', header: 'Phản hồi', align: 'right', cell: (m) => formatDuration(m.latencyMs) }
-          ]}
-        />
-      </Section>
+        loading={messages.isLoading}
+        error={messages.error}
+        rowKey={(m) => m.id}
+        onRowClick={(m) => setOpen(m.conversationId)}
+        empty={{ icon: Icons.messages, title: 'Chưa có câu hỏi nào', description: 'Khi người dùng chat qua widget hoặc API, câu hỏi sẽ hiện ở đây.' }}
+        columns={[
+          { id: 'time', header: 'Thời gian', sortKey: 'createdAt', cell: (m) => <span className='text-muted-foreground whitespace-nowrap' title={formatDate(m.createdAt)}>{formatRelative(m.createdAt)}</span> },
+          { id: 'bot', header: 'Chatbot', cell: (m) => <span className='font-medium'>{nameOf(m.slug)}</span> },
+          {
+            id: 'qa',
+            header: 'Câu hỏi và trả lời',
+            className: 'max-w-md',
+            cell: (m) => (
+              <div className='grid min-w-0 gap-0.5'>
+                <span className='truncate font-medium' title={m.query}>{m.query}</span>
+                {m.status === 'error' ? (
+                  <span className='text-destructive truncate text-xs' title={m.errorMessage ?? ''}>{m.errorMessage ?? 'Lỗi'}</span>
+                ) : (
+                  <span className='text-muted-foreground truncate text-xs' title={m.answer}>{m.answer}</span>
+                )}
+              </div>
+            )
+          },
+          {
+            id: 'ch',
+            header: 'Kênh',
+            cell: (m) => <StatusBadge label={m.channel === 'widget' ? 'Widget' : 'API'} tone={m.channel === 'widget' ? 'info' : 'neutral'} title={m.origin ?? ''} />
+          },
+          { id: 'st', header: 'Kết quả', cell: (m) => <StatusBadge status={m.status} /> },
+          { id: 'tk', header: 'Token', sortKey: 'tokens', align: 'right', cell: (m) => formatNumber(m.totalTokens) },
+          { id: 'lat', header: 'Phản hồi', sortKey: 'latency', align: 'right', cell: (m) => formatDuration(m.latencyMs) }
+        ]}
+      />
       <Transcript id={open} onClose={() => setOpen(null)} />
     </>
   );

@@ -21,7 +21,7 @@ import { activeNav, NAV_GROUPS } from './nav';
 export function AppSidebar() {
   const active = activeNav(usePathname());
   return (
-    <Sidebar collapsible='icon'>
+    <Sidebar collapsible='icon' variant='inset'>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>

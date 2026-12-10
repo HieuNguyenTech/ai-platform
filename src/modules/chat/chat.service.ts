@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { paginated, parseList, qs } from '../../common/pagination';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { getConfig } from '../../common/config';
@@ -171,17 +172,24 @@ export class ChatService {
     }
   }
 
-  async listMessages(slug: string | undefined, limit: number, before?: string) {
-    const { rows } = await this.pool.query(
-      `SELECT m.id, m.conversation_id AS "conversationId", m.collection_slug AS slug, m.query, m.answer, m.status,
-              m.error_message AS "errorMessage", m.total_tokens AS "totalTokens", m.latency_ms AS "latencyMs",
-              m.created_at AS "createdAt", c.channel, c.origin, c.user_ref AS "userRef"
-         FROM chat_messages m JOIN chat_conversations c ON c.id = m.conversation_id
-        WHERE ($1::text IS NULL OR m.collection_slug = $1) AND ($2::timestamptz IS NULL OR m.created_at < $2)
-        ORDER BY m.created_at DESC LIMIT $3`,
-      [slug || null, before || null, limit],
-    );
-    return rows;
+  async listMessages(q: Record<string, unknown>) {
+    const p = parseList(q, { createdAt: 'm.created_at', latency: 'm.latency_ms', tokens: 'm.total_tokens' }, 'createdAt.desc', 'm.id DESC');
+    const where = `($1::text IS NULL OR m.query ILIKE $1 OR m.answer ILIKE $1)
+       AND ($2::text IS NULL OR m.collection_slug = $2) AND ($3::text IS NULL OR m.status = $3)
+       AND ($4::text IS NULL OR c.channel = $4)`;
+    const params = [p.like, qs(q.slug), qs(q.status), qs(q.channel)];
+    const from = `FROM chat_messages m JOIN chat_conversations c ON c.id = m.conversation_id WHERE ${where}`;
+    const [rows, total] = await Promise.all([
+      this.pool.query(
+        `SELECT m.id, m.conversation_id AS "conversationId", m.collection_slug AS slug, m.query, m.answer, m.status,
+                m.error_message AS "errorMessage", m.total_tokens AS "totalTokens", m.latency_ms AS "latencyMs",
+                m.created_at AS "createdAt", c.channel, c.origin, c.user_ref AS "userRef"
+           ${from} ORDER BY ${p.orderBy} LIMIT $5 OFFSET $6`,
+        [...params, p.limit, p.offset],
+      ),
+      this.pool.query(`SELECT count(*)::int AS n ${from}`, params),
+    ]);
+    return paginated(rows.rows, total.rows[0].n, p);
   }
 
   async conversation(id: string) {

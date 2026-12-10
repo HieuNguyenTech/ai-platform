@@ -4,3 +4,7 @@ dist
 *.tsbuildinfo
 ~$*
 .next
+
+# Sao lưu .env (chứa khóa bí mật)
+.env.*
+!.env.example

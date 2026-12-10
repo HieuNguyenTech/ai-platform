@@ -12,9 +12,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <ConfirmProvider>
         <SidebarProvider defaultOpen={defaultOpen}>
           <AppSidebar />
-          <SidebarInset className='bg-muted/30'>
+          <SidebarInset>
             <AppHeader />
-            <main className='mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-8'>{children}</main>
+            <main className='mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8'>{children}</main>
           </SidebarInset>
         </SidebarProvider>
       </ConfirmProvider>

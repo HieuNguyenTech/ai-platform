@@ -1,90 +1,94 @@
-/* The app's only theme, built on the VSTA palette of the landing page (vsta.css).
-   The public pages (.vsta-scope) always use the light values. */
-:root,
-.vsta-scope {
-  --background: var(--color-vsta-bg-50);
-  --foreground: var(--color-vsta-fg-950);
-  --card: #fff;
-  --card-foreground: var(--color-vsta-fg-950);
-  --popover: #fff;
-  --popover-foreground: var(--color-vsta-fg-950);
-  --primary: #008843;
-  --primary-foreground: #fff;
-  --secondary: var(--color-vsta-secondary-100);
-  --secondary-foreground: var(--color-vsta-primary-900);
-  --muted: var(--color-vsta-bg-100);
-  --muted-foreground: var(--color-vsta-fg-600);
-  --accent: var(--color-vsta-secondary-100);
-  --accent-foreground: var(--color-vsta-primary-900);
-  --destructive: var(--color-vsta-danger-600);
-  --destructive-foreground: #fff;
-  --border: var(--color-vsta-bg-300);
-  --input: var(--color-vsta-bg-300);
-  --ring: var(--color-vsta-primary-500);
-  --chart-1: var(--color-vsta-primary-500);
-  --chart-2: var(--color-vsta-accent-600);
-  --chart-3: var(--color-vsta-primary-800);
-  --chart-4: var(--color-vsta-primary-300);
-  --chart-5: var(--color-vsta-bg-500);
-  /* Dark green, like the menu bar and footer of the landing page. */
-  --sidebar: var(--color-vsta-primary-900);
-  --sidebar-foreground: var(--color-vsta-bg-50);
-  --sidebar-primary: var(--color-vsta-accent-500);
-  --sidebar-primary-foreground: var(--color-vsta-fg-950);
-  --sidebar-accent: var(--color-vsta-primary-800);
-  --sidebar-accent-foreground: var(--color-vsta-accent-400);
-  --sidebar-border: var(--color-vsta-primary-800);
-  --sidebar-ring: var(--color-vsta-accent-500);
-  --radius: 0.5rem;
-  --header-height: calc(var(--spacing, 0.25rem) * 12 + 1px);
+/* ==========================================================================
+   THEME — shadcn/ui "dashboard" (nền trung tính + một màu chủ đạo)
+   --------------------------------------------------------------------------
+   MUỐN ĐỔI MÀU: chỉ sửa --brand (và --brand-foreground nếu màu quá sáng).
+   Mọi nút, link, tab đang chọn, viền focus, menu đang chọn, biểu đồ... tự đổi theo.
+
+   Gợi ý (oklch: độ sáng, độ đậm, sắc độ):
+     Xanh lá (mặc định) oklch(0.55 0.15 155)
+     Xanh dương         oklch(0.55 0.2 260)
+     Tím                oklch(0.55 0.22 290)
+     Cam                oklch(0.65 0.19 45)
+     Đỏ                 oklch(0.58 0.22 27)
+     Đen (zinc)         oklch(0.21 0.006 285)
+   Hoặc dùng mã hex: --brand: #16a34a;
+   ========================================================================== */
+:root {
+  --brand: oklch(0.55 0.15 155);
+  --brand-foreground: oklch(0.985 0 0);
+
+  --radius: 0.625rem;
+
+  /* Nền trung tính (zinc), giống theme mặc định của shadcn. */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.141 0.005 285.823);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.141 0.005 285.823);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.141 0.005 285.823);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.967 0.001 286.375);
+  --muted-foreground: oklch(0.552 0.016 285.938);
+  --accent: color-mix(in oklch, var(--brand) 8%, oklch(0.985 0 0));
+  --accent-foreground: oklch(0.21 0.006 285.885);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.92 0.004 286.32);
+  --input: oklch(0.92 0.004 286.32);
+
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.141 0.005 285.823);
+  --sidebar-accent: color-mix(in oklch, var(--brand) 10%, oklch(0.97 0 0));
+  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
+  --sidebar-border: oklch(0.92 0.004 286.32);
+
+  --header-height: calc(var(--spacing, 0.25rem) * 14);
   color-scheme: light;
 }
 
 .dark {
-  --background: #0b120d;
-  --foreground: var(--color-vsta-bg-100);
-  --card: #121b15;
-  --card-foreground: var(--color-vsta-bg-100);
-  --popover: #16211a;
-  --popover-foreground: var(--color-vsta-bg-100);
-  --primary: #008843;
-  --primary-foreground: #fff;
-  --secondary: #1d2b22;
-  --secondary-foreground: var(--color-vsta-primary-100);
-  --muted: #18231c;
-  --muted-foreground: var(--color-vsta-bg-500);
-  --accent: #213328;
-  --accent-foreground: var(--color-vsta-primary-100);
-  --destructive: #f0766c;
-  --destructive-foreground: #1e0a08;
-  --border: #26362c;
-  --input: #2e4135;
-  --ring: var(--color-vsta-primary-400);
-  --chart-1: var(--color-vsta-primary-400);
-  --chart-2: var(--color-vsta-accent-500);
-  --chart-3: var(--color-vsta-primary-300);
-  --chart-4: var(--color-vsta-primary-600);
-  --chart-5: var(--color-vsta-bg-500);
-  --sidebar: #0f1d13;
-  --sidebar-foreground: var(--color-vsta-bg-100);
-  --sidebar-primary: var(--color-vsta-accent-500);
-  --sidebar-primary-foreground: var(--color-vsta-fg-950);
-  --sidebar-accent: #1c3324;
-  --sidebar-accent-foreground: var(--color-vsta-accent-400);
-  --sidebar-border: #1f3527;
-  --sidebar-ring: var(--color-vsta-accent-500);
+  --brand: oklch(0.65 0.15 155);
+
+  --background: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.18 0.006 285.885);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.21 0.006 285.885);
+  --popover-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.274 0.006 286.033);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --accent: color-mix(in oklch, var(--brand) 18%, oklch(0.21 0.006 285.885));
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+
+  --sidebar: oklch(0.18 0.006 285.885);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-accent: color-mix(in oklch, var(--brand) 20%, oklch(0.21 0.006 285.885));
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
   color-scheme: dark;
 }
 
-/* The info panel uses the sidebar colors but holds page content, so it stays light. */
-[data-slot='infobar'],
-[data-infobar='infobar'] {
-  --sidebar: var(--card);
-  --sidebar-foreground: var(--foreground);
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--accent-foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
+/* Các màu suy ra từ --brand: không cần sửa. */
+:root,
+.dark {
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --ring: var(--brand);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--brand-foreground);
+  --sidebar-ring: var(--brand);
+  --chart-1: var(--brand);
+  --chart-2: color-mix(in oklch, var(--brand) 70%, white);
+  --chart-3: color-mix(in oklch, var(--brand) 45%, white);
+  --chart-4: color-mix(in oklch, var(--brand) 70%, black);
+  --chart-5: oklch(0.705 0.015 286.067);
 }
 
 @theme inline {

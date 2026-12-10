@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { paginated, parseList, qs } from '../../common/pagination';
 import { randomBytes } from 'node:crypto';
 import { Pool } from 'pg';
 import { safeEqual, sha256 } from '../../common/text';
@@ -33,11 +34,20 @@ export class CollectionsService {
     return rows[0]?.rules ?? null;
   }
 
-  async list() {
-    const { rows } = await this.pool.query(
-      `SELECT slug, name, rules, chat_enabled AS "chatEnabled", created_at AS "createdAt", updated_at AS "updatedAt" FROM collections ORDER BY id`,
-    );
-    return rows;
+  async list(q: Record<string, unknown> = {}) {
+    const p = parseList(q, { name: 'name', slug: 'slug', createdAt: 'created_at', updatedAt: 'updated_at' }, 'updatedAt.desc');
+    const chat = qs(q.chat);
+    const where = `($1::text IS NULL OR name ILIKE $1 OR slug ILIKE $1) AND ($2::boolean IS NULL OR chat_enabled = $2)`;
+    const params = [p.like, chat === 'on' ? true : chat === 'off' ? false : null];
+    const [rows, total] = await Promise.all([
+      this.pool.query(
+        `SELECT slug, name, rules, chat_enabled AS "chatEnabled", created_at AS "createdAt", updated_at AS "updatedAt"
+           FROM collections WHERE ${where} ORDER BY ${p.orderBy} LIMIT $3 OFFSET $4`,
+        [...params, p.limit, p.offset],
+      ),
+      this.pool.query(`SELECT count(*)::int AS n FROM collections WHERE ${where}`, params),
+    ]);
+    return paginated(rows.rows, total.rows[0].n, p);
   }
 
   /** Tạo mới thì sinh khóa (trả về đúng một lần); sửa thì giữ nguyên khóa cũ. */

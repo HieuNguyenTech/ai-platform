@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { paginated, parseList, qs } from '../../common/pagination';
 import { randomBytes } from 'node:crypto';
 import { Pool } from 'pg';
 import { InjectPool } from '../../db/db.module';
@@ -53,11 +54,19 @@ export class SourcesService {
     return rowCount ? secret : null;
   }
 
-  async list() {
-    const { rows } = await this.pool.query(
-      `SELECT source_id AS "sourceId", name, status, allowed_types AS "allowedTypes", created_at AS "createdAt"
-         FROM sources ORDER BY id`,
-    );
-    return rows;
+  async list(q: Record<string, unknown>) {
+    const p = parseList(q, { name: 's.name', sourceId: 's.source_id', createdAt: 's.created_at', articles: '"articleCount"' }, 'createdAt.desc', 's.id DESC');
+    const where = `($1::text IS NULL OR s.name ILIKE $1 OR s.source_id ILIKE $1) AND ($2::text IS NULL OR s.status = $2)`;
+    const params = [p.like, qs(q.status)];
+    const [rows, total] = await Promise.all([
+      this.pool.query(
+        `SELECT s.source_id AS "sourceId", s.name, s.status, s.allowed_types AS "allowedTypes", s.created_at AS "createdAt",
+                (SELECT count(*)::int FROM articles a WHERE a.source_id = s.source_id AND a.status <> 'deleted') AS "articleCount"
+           FROM sources s WHERE ${where} ORDER BY ${p.orderBy} LIMIT $3 OFFSET $4`,
+        [...params, p.limit, p.offset],
+      ),
+      this.pool.query(`SELECT count(*)::int AS n FROM sources s WHERE ${where}`, params),
+    ]);
+    return paginated(rows.rows, total.rows[0].n, p);
   }
 }

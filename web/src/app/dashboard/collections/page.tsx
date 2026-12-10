@@ -5,12 +5,13 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ChatSettingsDialog } from '@/components/admin/chat-settings-dialog';
 import { useConfirm } from '@/components/admin/confirm';
-import { DataTable } from '@/components/admin/data-table';
+import { DataTable } from '@/components/data-table/data-table';
+import { FilterSelect } from '@/components/data-table/filter-select';
+import { useListParams } from '@/hooks/use-list-params';
 import { FormField, splitList } from '@/components/admin/form-field';
 import { PageHeader } from '@/components/admin/page-header';
 import { RowActions } from '@/components/admin/row-actions';
 import { SecretDialog } from '@/components/admin/secret-dialog';
-import { Section } from '@/components/admin/section';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -19,7 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { api, type Collection, type CollectionRules } from '@/lib/api';
+import { api, type Collection, type CollectionRules, type Paginated } from '@/lib/api';
 import { formatNumber, formatRelative } from '@/lib/format';
 
 const RULE_FIELDS: { key: keyof CollectionRules; label: string; placeholder: string }[] = [
@@ -53,7 +54,12 @@ export default function CollectionsPage() {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [secret, setSecret] = useState<{ key: string; slug: string } | null>(null);
   const [chatSlug, setChatSlug] = useState<string | null>(null);
-  const list = useQuery({ queryKey: ['collections'], queryFn: () => api<Collection[]>('collections') });
+  const params = useListParams({ filterKeys: ['chat'] });
+  const list = useQuery({
+    queryKey: ['collections', params.query],
+    queryFn: () => api<Paginated<Collection>>(`collections?${params.query}`),
+    placeholderData: (prev) => prev
+  });
   const refresh = () => qc.invalidateQueries({ queryKey: ['collections'] });
 
   const save = useMutation({
@@ -95,90 +101,105 @@ export default function CollectionsPage() {
         description='Mỗi chatbot đọc một phần của kho dữ liệu chung, chọn theo nguồn, ngôn ngữ, danh mục hoặc thẻ. Bấm “Chat và nhúng” để gắn Dify và lấy mã nhúng website.'
         actions={addButton}
       />
-      <Section flush>
-        <DataTable
-          rows={list.data}
-          loading={list.isLoading}
-          error={list.error}
-          rowKey={(c) => c.slug}
-          empty={{
-            icon: Icons.robot,
-            title: 'Chưa có chatbot nào',
-            description: 'Tạo chatbot rồi chọn dữ liệu nó được phép đọc.',
-            action: addButton
-          }}
-          columns={[
-            {
-              key: 'name',
-              header: 'Chatbot',
-              cell: (c) => (
-                <div className='grid'>
-                  <span className='font-medium'>{c.name}</span>
-                  <span className='text-muted-foreground font-mono text-xs'>{c.slug}</span>
-                </div>
-              )
-            },
-            { key: 'rules', header: 'Dữ liệu được đọc', className: 'max-w-80 whitespace-normal', cell: (c) => <RulesSummary rules={c.rules} /> },
-            { key: 'count', header: 'Số bài', align: 'right', cell: (c) => formatNumber(c.matchingArticles) },
-            {
-              key: 'chat',
-              header: 'Chat',
-              cell: (c) => <StatusBadge status={c.chatEnabled ? 'enabled' : 'disabled'} />
-            },
-            { key: 'updated', header: 'Cập nhật', cell: (c) => <span className='text-muted-foreground'>{formatRelative(c.updatedAt)}</span> },
-            {
-              key: 'actions',
-              header: '',
-              align: 'right',
-              cell: (c) => (
-                <div className='flex justify-end gap-1'>
-                  <Button size='sm' variant='outline' onClick={() => setChatSlug(c.slug)}>
-                    <Icons.messages />
-                    Chat và nhúng
-                  </Button>
-                  <RowActions
-                    actions={[
-                      { label: 'Sửa dữ liệu được đọc', icon: Icons.edit, onClick: () => setEditing({ mode: 'edit', item: c }) },
-                      {
-                        label: 'Cấp khóa Knowledge mới',
-                        icon: Icons.key,
-                        onClick: async () => {
-                          if (
-                            await confirm({
-                              title: `Cấp khóa mới cho “${c.name}”?`,
-                              description: 'Khóa cũ (Dify External Knowledge, API chat phía server) mất hiệu lực ngay.',
-                              confirmLabel: 'Cấp khóa mới',
-                              destructive: true
-                            })
-                          )
-                            rotate.mutate(c.slug);
-                        }
-                      },
-                      'separator',
-                      {
-                        label: 'Xóa chatbot',
-                        icon: Icons.trash,
-                        destructive: true,
-                        onClick: async () => {
-                          if (
-                            await confirm({
-                              title: `Xóa chatbot “${c.name}”?`,
-                              description: 'Dify, widget và các hệ thống đang dùng khóa của chatbot này sẽ ngừng hoạt động. Dữ liệu bài viết không bị xóa.',
-                              confirmLabel: 'Xóa',
-                              destructive: true
-                            })
-                          )
-                            remove.mutate(c.slug);
-                        }
+      <DataTable
+        list={params}
+        data={list.data?.data}
+        meta={list.data?.meta}
+        loading={list.isLoading}
+        error={list.error}
+        rowKey={(c) => c.slug}
+        searchPlaceholder='Tìm tên hoặc slug…'
+        filters={
+          <FilterSelect
+            label='Chat: tất cả'
+            items={[
+              { value: 'on', label: 'Đang bật chat' },
+              { value: 'off', label: 'Chưa bật chat' }
+            ]}
+            value={params.filters.chat}
+            onChange={(chat) => params.set({ chat })}
+          />
+        }
+        empty={{
+          icon: Icons.robot,
+          title: 'Chưa có chatbot nào',
+          description: 'Tạo chatbot rồi chọn dữ liệu nó được phép đọc.',
+          action: addButton
+        }}
+        columns={[
+          {
+            id: 'name',
+            header: 'Chatbot',
+            sortKey: 'name',
+            hideable: false,
+            cell: (c) => (
+              <div className='grid'>
+                <span className='font-medium'>{c.name}</span>
+                <span className='text-muted-foreground font-mono text-xs'>{c.slug}</span>
+              </div>
+            )
+          },
+          { id: 'rules', header: 'Dữ liệu được đọc', className: 'max-w-80 whitespace-normal', cell: (c) => <RulesSummary rules={c.rules} /> },
+          { id: 'count', header: 'Số bài', align: 'right', cell: (c) => formatNumber(c.matchingArticles) },
+          {
+            id: 'chat',
+            header: 'Chat',
+            cell: (c) => <StatusBadge status={c.chatEnabled ? 'enabled' : 'disabled'} />
+          },
+          { id: 'updated', header: 'Cập nhật', sortKey: 'updatedAt', cell: (c) => <span className='text-muted-foreground'>{formatRelative(c.updatedAt)}</span> },
+          {
+            id: 'actions',
+            header: '',
+            hideable: false,
+            align: 'right',
+            cell: (c) => (
+              <div className='flex justify-end gap-1'>
+                <Button size='sm' variant='outline' onClick={() => setChatSlug(c.slug)}>
+                  <Icons.messages />
+                  Chat và nhúng
+                </Button>
+                <RowActions
+                  actions={[
+                    { label: 'Sửa dữ liệu được đọc', icon: Icons.edit, onClick: () => setEditing({ mode: 'edit', item: c }) },
+                    {
+                      label: 'Cấp khóa Knowledge mới',
+                      icon: Icons.key,
+                      onClick: async () => {
+                        if (
+                          await confirm({
+                            title: `Cấp khóa mới cho “${c.name}”?`,
+                            description: 'Khóa cũ (Dify External Knowledge, API chat phía server) mất hiệu lực ngay.',
+                            confirmLabel: 'Cấp khóa mới',
+                            destructive: true
+                          })
+                        )
+                          rotate.mutate(c.slug);
                       }
-                    ]}
-                  />
-                </div>
-              )
-            }
-          ]}
-        />
-      </Section>
+                    },
+                    'separator',
+                    {
+                      label: 'Xóa chatbot',
+                      icon: Icons.trash,
+                      destructive: true,
+                      onClick: async () => {
+                        if (
+                          await confirm({
+                            title: `Xóa chatbot “${c.name}”?`,
+                            description: 'Dify, widget và các hệ thống đang dùng khóa của chatbot này sẽ ngừng hoạt động. Dữ liệu bài viết không bị xóa.',
+                            confirmLabel: 'Xóa',
+                            destructive: true
+                          })
+                        )
+                          remove.mutate(c.slug);
+                      }
+                    }
+                  ]}
+                />
+              </div>
+            )
+          }
+        ]}
+      />
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent className='sm:max-w-xl'>

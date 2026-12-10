@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
+import { paginated, parseList, qs } from '../../common/pagination';
 import { sha256 } from '../../common/text';
 import { InjectPool, toVector, withTx } from '../../db/db.module';
 import { AdminKeyGuard } from '../auth/key.guards';
@@ -38,23 +39,19 @@ export class AdminArticlesController {
   ) {}
 
   @Get('sources/:id/articles')
-  async list(
-    @Param('id') sourceId: string,
-    @Query('q') q?: string,
-    @Query('status') status?: string,
-    @Query('language') language?: string,
-    @Query('limit') limitRaw?: string,
-    @Query('offset') offsetRaw?: string,
-  ) {
-    const limit = Math.min(Math.max(Number(limitRaw) || 20, 1), 100);
-    const offset = Math.max(Number(offsetRaw) || 0, 0);
-    const st = status && STATUSES.includes(status) ? status : null;
-    const lang = language || null;
-    const like = q?.trim() ? `%${q.trim()}%` : null;
+  async list(@Param('id') sourceId: string, @Query() q: Record<string, unknown>) {
+    const p = parseList(
+      q,
+      { title: 'a.title', updatedAt: 'a.updated_at', language: 'a.language', status: 'a.status', chunks: '"chunkCount"' },
+      'updatedAt.desc',
+      'a.id DESC',
+    );
+    const status = qs(q.status);
+    if (status && !STATUSES.includes(status)) throw new BadRequestException('invalid status');
     const where = `a.source_id=$1 AND ($2::text IS NULL OR a.status=$2) AND ($3::text IS NULL OR a.language=$3)
        AND ($4::text IS NULL OR a.title ILIKE $4 OR a.external_id ILIKE $4)
        AND ($2::text IS NOT NULL OR a.status <> 'deleted')`;
-    const params = [sourceId, st, lang, like];
+    const params = [sourceId, status, qs(q.language), p.like];
     const [rows, total] = await Promise.all([
       this.pool.query(
         `SELECT a.id, a.external_id AS "externalId", a.source_type AS "sourceType", a.language, a.title,
@@ -62,12 +59,12 @@ export class AdminArticlesController {
                 a.updated_at AS "updatedAt", a.metadata->>'url' AS url,
                 (SELECT count(*)::int FROM article_chunks c WHERE c.article_id=a.id) AS "chunkCount"
            FROM articles a WHERE ${where}
-          ORDER BY a.updated_at DESC, a.id DESC LIMIT $5 OFFSET $6`,
-        [...params, limit, offset],
+          ORDER BY ${p.orderBy} LIMIT $5 OFFSET $6`,
+        [...params, p.limit, p.offset],
       ),
       this.pool.query(`SELECT count(*)::int AS n FROM articles a WHERE ${where}`, params),
     ]);
-    return { items: rows.rows.map((r) => ({ ...r, id: Number(r.id) })), total: total.rows[0].n, limit, offset };
+    return paginated(rows.rows.map((r) => ({ ...r, id: Number(r.id) })), total.rows[0].n, p);
   }
 
   @Get('articles/:id')

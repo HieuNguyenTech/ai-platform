@@ -5,8 +5,8 @@
   if (!script || window.__gstChatLoaded) return;
   window.__gstChatLoaded = true;
 
-  var BOT = script.getAttribute('data-bot');
-  var KEY = script.getAttribute('data-key');
+  var BOT = (script.getAttribute('data-bot') || '').replace(/\s+/g, '');
+  var KEY = (script.getAttribute('data-key') || '').replace(/\s+/g, '');
   var API = (script.getAttribute('data-api') || new URL(script.src).origin).replace(/\/+$/, '');
   if (!BOT || !KEY) return console.warn('[gst-chat] thiếu data-bot hoặc data-key');
 

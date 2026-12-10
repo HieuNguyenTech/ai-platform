@@ -10,10 +10,12 @@ import {
   Param,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { Pool } from 'pg';
 import { getConfig } from '../../common/config';
+import { paginated, parseList, qs } from '../../common/pagination';
 import { InjectPool } from '../../db/db.module';
 import { AdminKeyGuard } from '../auth/key.guards';
 import { SourcesService } from '../auth/sources.service';
@@ -50,8 +52,8 @@ export class AdminController {
   }
 
   @Get('sources')
-  listSources() {
-    return this.sources.list();
+  listSources(@Query() q: Record<string, unknown>) {
+    return this.sources.list(q);
   }
 
   /** Chi tiết nguồn + thông số để sinh tài liệu tích hợp (không gồm secret). */
@@ -118,9 +120,10 @@ export class AdminController {
   }
 
   @Get('collections')
-  async listCollections() {
-    const list = await this.collections.list();
-    return Promise.all(list.map(async (c) => ({ ...c, matchingArticles: await this.collections.count(c.rules) })));
+  async listCollections(@Query() q: Record<string, unknown>) {
+    const page = await this.collections.list(q);
+    const data = await Promise.all(page.data.map(async (c) => ({ ...c, matchingArticles: await this.collections.count(c.rules) })));
+    return { ...page, data };
   }
 
   @Delete('collections/:slug')
@@ -151,12 +154,20 @@ export class AdminController {
   }
 
   @Get('jobs-failed')
-  async failedJobs() {
-    const { rows } = await this.pool.query(
-      `SELECT id, article_id, source_id, external_id, attempts, error_message, created_at
-         FROM ingestion_jobs WHERE status='failed' ORDER BY created_at DESC LIMIT 100`,
-    );
-    return rows;
+  async failedJobs(@Query() q: Record<string, unknown>) {
+    const p = parseList(q, { createdAt: 'created_at', attempts: 'attempts', sourceId: 'source_id' }, 'createdAt.desc', 'id');
+    const where = `status='failed' AND ($1::text IS NULL OR external_id ILIKE $1 OR error_message ILIKE $1)
+       AND ($2::text IS NULL OR source_id = $2)`;
+    const params = [p.like, qs(q.sourceId)];
+    const [rows, total] = await Promise.all([
+      this.pool.query(
+        `SELECT id, article_id, source_id, external_id, attempts, error_message, created_at
+           FROM ingestion_jobs WHERE ${where} ORDER BY ${p.orderBy} LIMIT $3 OFFSET $4`,
+        [...params, p.limit, p.offset],
+      ),
+      this.pool.query(`SELECT count(*)::int AS n FROM ingestion_jobs WHERE ${where}`, params),
+    ]);
+    return paginated(rows.rows, total.rows[0].n, p);
   }
 
   /** Xếp lại hàng đợi: bài có pipeline_version cũ, bài failed. Gọi sau khi đổi PIPELINE_VERSION. */

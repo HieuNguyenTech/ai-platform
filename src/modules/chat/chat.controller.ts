@@ -214,10 +214,8 @@ export class ChatAdminController {
   }
 
   @Get('chat/messages')
-  messages(@Query('slug') slug?: string, @Query('limit') limit?: string, @Query('before') before?: string) {
-    const n = Math.min(200, Math.max(1, Number(limit) || 50));
-    if (before && Number.isNaN(Date.parse(before))) throw new BadRequestException('before must be an ISO date');
-    return this.chatService.listMessages(slug, n, before);
+  messages(@Query() q: Record<string, unknown>) {
+    return this.chatService.listMessages(q);
   }
 
   @Get('chat/conversations/:id')

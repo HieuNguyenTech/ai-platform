@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { useConfirm } from '@/components/admin/confirm';
-import { DataTable } from '@/components/admin/data-table';
+import { DataTable } from '@/components/data-table/data-table';
 import { PageHeader } from '@/components/admin/page-header';
 import { Section } from '@/components/admin/section';
 import { StatCard } from '@/components/admin/stat-card';
@@ -12,7 +12,7 @@ import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { api, type Collection, type Source, type Status, type StatusCount } from '@/lib/api';
+import { api, type Collection, type Paginated, type Source, type Status, type StatusCount } from '@/lib/api';
 import { formatNumber, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -67,8 +67,8 @@ export default function OverviewPage() {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const status = useQuery({ queryKey: ['status'], queryFn: () => api<Status>('status'), refetchInterval: 15_000 });
-  const sources = useQuery({ queryKey: ['sources'], queryFn: () => api<Source[]>('sources') });
-  const collections = useQuery({ queryKey: ['collections'], queryFn: () => api<Collection[]>('collections') });
+  const sources = useQuery({ queryKey: ['sources', 'all'], queryFn: () => api<Paginated<Source>>('sources?limit=100'), select: (r) => r.data });
+  const collections = useQuery({ queryKey: ['collections', 'all'], queryFn: () => api<Paginated<Collection>>('collections?limit=100'), select: (r) => r.data });
   const reindex = useMutation({
     mutationFn: () => api<{ queued: number }>('reindex', { method: 'POST' }),
     onSuccess: (r) => toast.success(r.queued ? `Đã đưa ${r.queued} bài vào hàng đợi xử lý lại` : 'Không có bài nào cần xử lý lại'),
@@ -154,9 +154,9 @@ export default function OverviewPage() {
         <StatCard icon={Icons.robot} tone='success' label='Chatbot đang bật' value={`${collections.data?.filter((c) => c.chatEnabled).length ?? 0}/${collections.data?.length ?? 0}`} hint='chatbot có chat' loading={collections.isLoading} />
       </div>
 
-      <Section title='Dữ liệu theo nguồn' description='Số bài của từng nguồn theo trạng thái xử lý.' flush>
+      <Section title='Dữ liệu theo nguồn' description='Số bài của từng nguồn theo trạng thái xử lý.'>
         <DataTable
-          rows={d?.perSource}
+          data={d?.perSource}
           loading={loading}
           rowKey={(r) => `${r.sourceId}-${r.status}`}
           empty={{
@@ -171,7 +171,7 @@ export default function OverviewPage() {
           }}
           columns={[
             {
-              key: 'source',
+              id: 'source',
               header: 'Nguồn',
               cell: (r) => (
                 <Link href={`/dashboard/sources/${encodeURIComponent(r.sourceId)}`} className='font-medium hover:underline'>
@@ -179,9 +179,9 @@ export default function OverviewPage() {
                 </Link>
               )
             },
-            { key: 'status', header: 'Trạng thái', cell: (r) => <StatusBadge status={r.status} /> },
-            { key: 'count', header: 'Số bài', align: 'right', cell: (r) => formatNumber(r.count) },
-            { key: 'updated', header: 'Cập nhật', align: 'right', cell: (r) => <span className='text-muted-foreground'>{formatRelative(r.lastUpdated)}</span> }
+            { id: 'status', header: 'Trạng thái', cell: (r) => <StatusBadge status={r.status} /> },
+            { id: 'count', header: 'Số bài', align: 'right', cell: (r) => formatNumber(r.count) },
+            { id: 'updated', header: 'Cập nhật', align: 'right', cell: (r) => <span className='text-muted-foreground'>{formatRelative(r.lastUpdated)}</span> }
           ]}
         />
       </Section>

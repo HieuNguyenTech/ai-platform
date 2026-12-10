@@ -5,25 +5,32 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { DataTable } from '@/components/admin/data-table';
+import { DataTable } from '@/components/data-table/data-table';
+import { FilterSelect } from '@/components/data-table/filter-select';
+import { useListParams } from '@/hooks/use-list-params';
+import { Badge } from '@/components/ui/badge';
 import { FormField, splitList } from '@/components/admin/form-field';
 import { PageHeader } from '@/components/admin/page-header';
 import { SecretDialog } from '@/components/admin/secret-dialog';
-import { Section } from '@/components/admin/section';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { api, type Source } from '@/lib/api';
-import { formatDate } from '@/lib/format';
+import { api, type Paginated, type Source } from '@/lib/api';
+import { formatDate, formatNumber } from '@/lib/format';
 
 export default function SourcesPage() {
   const qc = useQueryClient();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<{ sourceId: string; secret: string } | null>(null);
-  const sources = useQuery({ queryKey: ['sources'], queryFn: () => api<Source[]>('sources') });
+  const list = useListParams({ filterKeys: ['status'] });
+  const sources = useQuery({
+    queryKey: ['sources', list.query],
+    queryFn: () => api<Paginated<Source>>(`sources?${list.query}`),
+    placeholderData: (prev) => prev
+  });
   const create = useMutation({
     mutationFn: (body: { sourceId: string; name: string; allowedTypes: string[] }) =>
       api<Source & { secret: string }>('sources', { method: 'POST', body }),
@@ -50,51 +57,78 @@ export default function SourcesPage() {
         description='Mỗi hệ thống gửi bài sang platform (CMS, website, ERP…) là một nguồn, có khóa ký riêng. Bài được gửi một lần và dùng chung cho mọi chatbot.'
         actions={addButton}
       />
-      <Section flush>
-        <DataTable
-          rows={sources.data}
-          loading={sources.isLoading}
-          error={sources.error}
-          rowKey={(s) => s.sourceId}
-          onRowClick={(s) => router.push(`/dashboard/sources/${encodeURIComponent(s.sourceId)}`)}
-          empty={{
-            icon: Icons.plug,
-            title: 'Chưa có nguồn nào',
-            description: 'Tạo nguồn đầu tiên để nhận khóa và tài liệu tích hợp cho hệ thống gửi bài.',
-            action: addButton
-          }}
-          columns={[
-            {
-              key: 'name',
-              header: 'Nguồn',
-              cell: (s) => (
-                <div className='grid'>
-                  <span className='font-medium'>{s.name}</span>
-                  <span className='text-muted-foreground font-mono text-xs'>{s.sourceId}</span>
+      <DataTable
+        list={list}
+        data={sources.data?.data}
+        meta={sources.data?.meta}
+        loading={sources.isLoading}
+        error={sources.error}
+        rowKey={(s) => s.sourceId}
+        onRowClick={(s) => router.push(`/dashboard/sources/${encodeURIComponent(s.sourceId)}`)}
+        searchPlaceholder='Tìm tên hoặc mã nguồn…'
+        filters={
+          <FilterSelect
+            label='Mọi trạng thái'
+            items={[
+              { value: 'active', label: 'Hoạt động' },
+              { value: 'disabled', label: 'Đang tắt' }
+            ]}
+            value={list.filters.status}
+            onChange={(status) => list.set({ status })}
+          />
+        }
+        empty={{
+          icon: Icons.plug,
+          title: 'Chưa có nguồn nào',
+          description: 'Tạo nguồn đầu tiên để nhận khóa và tài liệu tích hợp cho hệ thống gửi bài.',
+          action: addButton
+        }}
+        columns={[
+          {
+            id: 'name',
+            header: 'Nguồn',
+            sortKey: 'name',
+            hideable: false,
+            cell: (s) => (
+              <div className='grid'>
+                <span className='font-medium'>{s.name}</span>
+                <span className='text-muted-foreground font-mono text-xs'>{s.sourceId}</span>
+              </div>
+            )
+          },
+          {
+            id: 'types',
+            header: 'Loại nội dung',
+            cell: (s) =>
+              s.allowedTypes?.length ? (
+                <div className='flex flex-wrap gap-1'>
+                  {s.allowedTypes.map((t) => (
+                    <Badge key={t} variant='outline' className='font-mono'>
+                      {t}
+                    </Badge>
+                  ))}
                 </div>
+              ) : (
+                <span className='text-muted-foreground'>Mọi loại</span>
               )
-            },
-            {
-              key: 'types',
-              header: 'Loại nội dung',
-              cell: (s) => <span className='text-muted-foreground'>{s.allowedTypes?.length ? s.allowedTypes.join(', ') : 'Mọi loại'}</span>
-            },
-            { key: 'status', header: 'Trạng thái', cell: (s) => <StatusBadge status={s.status} /> },
-            { key: 'created', header: 'Ngày tạo', cell: (s) => <span className='text-muted-foreground'>{formatDate(s.createdAt)}</span> },
-            {
-              key: 'go',
-              header: '',
-              align: 'right',
-              cell: (s) => (
-                <Button size='sm' variant='outline' nativeButton={false} render={<Link href={`/dashboard/sources/${encodeURIComponent(s.sourceId)}`} />}>
-                  <Icons.arrowRight />
-                  Chi tiết
-                </Button>
-              )
-            }
-          ]}
-        />
-      </Section>
+          },
+          { id: 'articles', header: 'Số bài', sortKey: 'articles', align: 'right', cell: (s) => formatNumber(s.articleCount) },
+          { id: 'status', header: 'Trạng thái', cell: (s) => <StatusBadge status={s.status} /> },
+          { id: 'created', header: 'Ngày tạo', sortKey: 'createdAt', cell: (s) => <span className='text-muted-foreground'>{formatDate(s.createdAt)}</span> },
+          {
+            id: 'actions',
+            header: '',
+            hideable: false,
+            align: 'right',
+            cell: (s) => (
+              <Button size='sm' variant='ghost' nativeButton={false} render={<Link href={`/dashboard/sources/${encodeURIComponent(s.sourceId)}`} />}>
+                Chi tiết
+                <Icons.chevronRight />
+              </Button>
+            )
+          }
+        ]}
+      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

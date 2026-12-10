@@ -29,7 +29,7 @@ export function AppHeader() {
     }
   }
   return (
-    <header className='bg-background/80 sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b px-4 backdrop-blur'>
+    <header className='bg-background/90 sticky top-0 z-10 flex h-(--header-height) shrink-0 items-center gap-2 rounded-t-xl border-b px-4 backdrop-blur lg:px-6'>
       <SidebarTrigger className='-ms-1' />
       <Separator orientation='vertical' className='me-1 h-4' />
       <Breadcrumb>
