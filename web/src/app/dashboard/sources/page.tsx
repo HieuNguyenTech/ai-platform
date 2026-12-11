@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { api, type Paginated, type Source } from '@/lib/api';
 import { formatDate, formatNumber } from '@/lib/format';
+import { SLUG_PATTERN, slugify } from '@/lib/slug';
 
 export default function SourcesPage() {
   const qc = useQueryClient();
@@ -114,33 +115,8 @@ export default function SourcesPage() {
       />
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <form
-            className='grid gap-5'
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              create.mutate({
-                sourceId: String(f.get('sourceId')).trim(),
-                name: String(f.get('name')).trim()
-              });
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>Thêm nguồn dữ liệu</DialogTitle>
-              <DialogDescription>Sau khi tạo, bạn nhận secret để hệ thống nguồn ký request.</DialogDescription>
-            </DialogHeader>
-            <FormField label='Tên hiển thị' htmlFor='name'>
-              <Input id='name' name='name' placeholder='Blog GST' required />
-            </FormField>
-            <FormField label='Mã nguồn' htmlFor='sourceId' hint='Chữ thường, số, dấu gạch. Dùng trong header X-Source-Id, không đổi được sau khi tạo.'>
-              <Input id='sourceId' name='sourceId' placeholder='gst-cms' required pattern='[a-z0-9][a-z0-9_\-]{1,99}' className='font-mono' />
-            </FormField>
-            <DialogFooter>
-              <Button type='button' variant='outline' onClick={() => setOpen(false)}>Hủy</Button>
-              <Button type='submit' disabled={create.isPending}>Tạo nguồn</Button>
-            </DialogFooter>
-          </form>
+        <DialogContent className='gap-0 p-0 sm:max-w-lg'>
+          {open && <SourceForm pending={create.isPending} onCancel={() => setOpen(false)} onSubmit={(body) => create.mutate(body)} />}
         </DialogContent>
       </Dialog>
 
@@ -156,5 +132,90 @@ export default function SourcesPage() {
         extra={<p className='text-muted-foreground text-sm'>Bấm “Tôi đã lưu” để mở trang tài liệu tích hợp của nguồn này. Bạn có thể xem lại secret ở đó.</p>}
       />
     </>
+  );
+}
+
+/** Form thêm nguồn: mã tự tạo theo tên, xem trước header mà hệ thống nguồn sẽ gửi. */
+function SourceForm({
+  pending,
+  onCancel,
+  onSubmit
+}: {
+  pending: boolean;
+  onCancel: () => void;
+  onSubmit: (body: { sourceId: string; name: string }) => void;
+}) {
+  const [name, setName] = useState('');
+  const [sourceId, setSourceId] = useState('');
+  const [touched, setTouched] = useState(false);
+  const valid = name.trim() && new RegExp(`^${SLUG_PATTERN}$`).test(sourceId);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) onSubmit({ sourceId, name: name.trim() });
+      }}
+    >
+      <DialogHeader className='flex-row items-center gap-3 border-b p-6 pb-4'>
+        <span className='bg-primary/10 text-primary grid size-10 shrink-0 place-items-center rounded-xl [&>svg]:size-5'>
+          <Icons.plug />
+        </span>
+        <div className='grid gap-0.5 text-left'>
+          <DialogTitle>Thêm nguồn dữ liệu</DialogTitle>
+          <DialogDescription>Mỗi hệ thống gửi bài sang (CMS, website, ERP…) là một nguồn.</DialogDescription>
+        </div>
+      </DialogHeader>
+      <div className='grid gap-5 px-6 py-5'>
+        <FormField label='Tên hiển thị' htmlFor='name'>
+          <Input
+            id='name'
+            autoFocus
+            required
+            value={name}
+            placeholder='Blog GST'
+            onChange={(e) => {
+              setName(e.target.value);
+              if (!touched) setSourceId(slugify(e.target.value));
+            }}
+          />
+        </FormField>
+        <FormField label='Mã nguồn' htmlFor='sourceId' hint='Tự tạo theo tên, có thể sửa. Chữ thường, số, dấu gạch; không đổi được sau khi tạo.'>
+          <Input
+            id='sourceId'
+            required
+            value={sourceId}
+            pattern={SLUG_PATTERN}
+            placeholder='gst-cms'
+            className='font-mono'
+            onChange={(e) => {
+              setTouched(true);
+              setSourceId(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '-'));
+            }}
+          />
+        </FormField>
+        <div className='bg-muted/50 grid gap-2 rounded-xl border p-4 text-sm'>
+          <span className='flex items-center gap-2 font-medium'>
+            <Icons.key className='size-4' />
+            Sau khi tạo
+          </span>
+          <ol className='text-muted-foreground grid list-decimal gap-1 pl-5 text-xs'>
+            <li>Bạn nhận <b className='text-foreground'>secret</b>, chỉ hiện một lần, hãy lưu lại.</li>
+            <li>
+              Hệ thống nguồn gửi header <code className='bg-background rounded px-1 font-mono'>X-Source-Id: {sourceId || 'gst-cms'}</code> và ký request bằng secret.
+            </li>
+            <li>Chọn nguồn này trong chatbot để bot đọc bài của nó.</li>
+          </ol>
+        </div>
+      </div>
+      <DialogFooter className='border-t px-6 py-4'>
+        <Button type='button' variant='outline' onClick={onCancel}>
+          Hủy
+        </Button>
+        <Button type='submit' disabled={!valid || pending}>
+          {pending && <Icons.spinner className='animate-spin' />}
+          Tạo nguồn
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }

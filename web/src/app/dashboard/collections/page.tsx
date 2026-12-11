@@ -4,23 +4,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ChatSettingsDialog } from '@/components/admin/chat-settings-dialog';
+import { CollectionDialog } from '@/components/admin/collection-dialog';
 import { useConfirm } from '@/components/admin/confirm';
 import { DataTable } from '@/components/data-table/data-table';
 import { FilterSelect } from '@/components/data-table/filter-select';
 import { useListParams } from '@/hooks/use-list-params';
-import { FormField } from '@/components/admin/form-field';
 import { PageHeader } from '@/components/admin/page-header';
 import { RowActions } from '@/components/admin/row-actions';
 import { SecretDialog } from '@/components/admin/secret-dialog';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
-import { api, type Collection, type CollectionRules, type Paginated, type Source } from '@/lib/api';
+import { api, type Collection, type CollectionRules, type Paginated } from '@/lib/api';
 import { formatNumber, formatRelative } from '@/lib/format';
 
 const RULE_FIELDS: { key: keyof CollectionRules; label: string; placeholder: string }[] = [
@@ -47,7 +42,6 @@ function RulesSummary({ rules }: { rules: CollectionRules }) {
 }
 
 type Editing = { mode: 'create' } | { mode: 'edit'; item: Collection };
-type Saved = Collection & { created: boolean; apiKey?: string };
 
 export default function CollectionsPage() {
   const qc = useQueryClient();
@@ -63,32 +57,8 @@ export default function CollectionsPage() {
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ['collections'] });
 
-  const sources = useQuery({
-    queryKey: ['sources', 'all'],
-    queryFn: () => api<Paginated<Source>>('sources?limit=100'),
-    select: (r) => r.data,
-    enabled: !!editing
-  });
-  const [picked, setPicked] = useState<string[]>([]);
-  const [allSources, setAllSources] = useState(false);
-  const openEditor = (e: Editing) => {
-    const ids = e.mode === 'edit' ? (e.item.rules.sourceIds ?? []) : [];
-    setPicked(ids);
-    setAllSources(e.mode === 'edit' && !Object.values(e.item.rules).some((v) => v?.length));
-    setEditing(e);
-  };
+  const openEditor = (e: Editing) => setEditing(e);
 
-  const save = useMutation({
-    mutationFn: ({ slug, ...body }: { slug: string; name: string; rules: CollectionRules; allowAll: boolean }) =>
-      api<Saved>(`collections/${encodeURIComponent(slug)}`, { method: 'PUT', body }),
-    onSuccess: (r) => {
-      setEditing(null);
-      if (r.apiKey) setSecret({ key: r.apiKey, slug: r.slug });
-      else toast.success(`Đã lưu. Chatbot đang đọc ${formatNumber(r.matchingArticles)} bài.`);
-    },
-    onError: (e) => toast.error(e.message),
-    onSettled: refresh
-  });
   const rotate = useMutation({
     mutationFn: (slug: string) => api<{ slug: string; apiKey: string }>(`collections/${encodeURIComponent(slug)}/rotate-key`, { method: 'POST' }),
     onSuccess: (r) => setSecret({ key: r.apiKey, slug: r.slug }),
@@ -217,90 +187,17 @@ export default function CollectionsPage() {
         ]}
       />
 
-      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-        <DialogContent className='sm:max-w-xl'>
-          <form
-            key={current?.slug ?? 'new'}
-            className='grid gap-5'
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              if (!allSources && !picked.length) {
-                toast.error('Chọn ít nhất một nguồn, hoặc chọn “Tất cả nguồn”');
-                return;
-              }
-              // Chỉ lọc theo nguồn: chatbot đọc hết bài của các nguồn đã chọn.
-              save.mutate({
-                slug: current?.slug ?? String(f.get('slug')).trim(),
-                name: String(f.get('name')).trim(),
-                rules: allSources ? {} : { sourceIds: picked },
-                allowAll: allSources
-              });
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>{current ? `Sửa “${current.name}”` : 'Thêm chatbot'}</DialogTitle>
-              <DialogDescription>
-                {current ? 'Khóa hiện tại giữ nguyên.' : 'Sau khi tạo, bạn nhận khóa Knowledge để khai báo trong Dify.'}
-              </DialogDescription>
-            </DialogHeader>
-            <div className='grid gap-4 sm:grid-cols-2'>
-              <FormField label='Tên chatbot' htmlFor='name'>
-                <Input id='name' name='name' defaultValue={current?.name} placeholder='Tư vấn kỹ thuật canh tác' required />
-              </FormField>
-              {!current && (
-                <FormField label='Mã (slug)' htmlFor='slug' hint='Dùng trong đường dẫn API, không đổi được.'>
-                  <Input id='slug' name='slug' placeholder='tu-van-canh-tac' required pattern='[a-z0-9][a-z0-9_\-]{1,99}' className='font-mono' />
-                </FormField>
-              )}
-            </div>
-            <Separator />
-            <div className='grid gap-3'>
-              <div className='grid gap-1'>
-                <span className='text-sm font-medium'>Nguồn dữ liệu</span>
-                <p className='text-muted-foreground text-xs'>Chatbot đọc toàn bộ bài của các nguồn được chọn, kể cả bài đẩy vào sau này.</p>
-              </div>
-              <Label className='hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-lg border p-3 font-normal'>
-                <Checkbox checked={allSources} onCheckedChange={(v) => setAllSources(v === true)} />
-                <span className='grid'>
-                  <span className='font-medium'>Tất cả nguồn</span>
-                  <span className='text-muted-foreground text-xs'>Gồm cả nguồn được thêm sau này.</span>
-                </span>
-              </Label>
-              {!allSources && (
-                <div className='grid max-h-64 gap-1 overflow-y-auto rounded-lg border p-1'>
-                  {sources.isLoading && <p className='text-muted-foreground p-2 text-sm'>Đang tải nguồn…</p>}
-                  {sources.data?.length === 0 && <p className='text-muted-foreground p-2 text-sm'>Chưa có nguồn nào. Tạo nguồn ở trang Nguồn dữ liệu trước.</p>}
-                  {sources.data?.map((src) => (
-                    <Label key={src.sourceId} className='hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-md p-2 font-normal'>
-                      <Checkbox
-                        checked={picked.includes(src.sourceId)}
-                        onCheckedChange={(v) =>
-                          setPicked((p) => (v === true ? [...p, src.sourceId] : p.filter((x) => x !== src.sourceId)))
-                        }
-                      />
-                      <span className='grid min-w-0 flex-1'>
-                        <span className='truncate font-medium'>{src.name}</span>
-                        <span className='text-muted-foreground truncate font-mono text-xs'>{src.sourceId}</span>
-                      </span>
-                      <span className='text-muted-foreground text-xs'>{formatNumber(src.articleCount ?? 0)} bài</span>
-                    </Label>
-                  ))}
-                </div>
-              )}
-              {current && RULE_FIELDS.some((f) => f.key !== 'sourceIds' && current.rules[f.key]?.length) && (
-                <p className='text-xs text-amber-600 dark:text-amber-400'>
-                  Chatbot này đang có bộ lọc cũ (ngôn ngữ, danh mục, thẻ…). Khi lưu, các bộ lọc đó sẽ được bỏ, chỉ còn lọc theo nguồn.
-                </p>
-              )}
-            </div>
-            <DialogFooter>
-              <Button type='button' variant='outline' onClick={() => setEditing(null)}>Hủy</Button>
-              <Button type='submit' disabled={save.isPending}>{current ? 'Lưu thay đổi' : 'Tạo chatbot'}</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <CollectionDialog
+        open={!!editing}
+        current={current}
+        onClose={() => setEditing(null)}
+        onSaved={(r) => {
+          setEditing(null);
+          refresh();
+          if (r.apiKey) setSecret({ key: r.apiKey, slug: r.slug });
+          else toast.success(`Đã lưu. Chatbot đang đọc ${formatNumber(r.matchingArticles)} bài.`);
+        }}
+      />
 
       <ChatSettingsDialog slug={chatSlug} onClose={() => setChatSlug(null)} />
 
