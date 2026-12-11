@@ -58,9 +58,6 @@ export class IngestionController {
   ) {
     if (!sourceType) throw new BadRequestException('sourceType is required');
     if (!Number.isFinite(Number(version))) throw new BadRequestException('version must be a number');
-    if (req.source.allowed_types.length && !req.source.allowed_types.includes(sourceType)) {
-      throw new BadRequestException('sourceType not allowed for this source');
-    }
     const items = await this.ingestion.remove(req.source.source_id, sourceType, id, Number(version), language);
     return { success: true, items };
   }

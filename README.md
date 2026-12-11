@@ -23,7 +23,7 @@ Tách worker riêng: đặt `WORKER_ENABLED=false` cho API, chạy thêm `npm ru
    ```bash
    curl -X POST localhost:3100/api/v1/admin/sources -H "X-Admin-Key: $ADMIN_API_KEY" \
      -H "content-type: application/json" \
-     -d '{"sourceId":"gst-cms","name":"GST CMS","allowedTypes":["article"]}'
+     -d '{"sourceId":"gst-cms","name":"GST CMS"}'
    ```
 2. Backend đẩy bài: `POST /api/v1/ingest/articles` (body theo tài liệu thiết kế, thêm `language`: `vi`/`en`).
 3. Theo dõi: `GET /api/v1/admin/status`, `/admin/jobs/:id`, `/admin/jobs-failed`.
@@ -55,7 +55,7 @@ trong `docker-compose.yml` (profile `embeddings`), API tương thích OpenAI nê
 
 ```bash
 # 1. Mỗi hệ thống nguồn: tạo source, nhận secret (hiện một lần)
-curl -X POST localhost:3100/api/v1/admin/sources -H "X-Admin-Key: $ADMIN_API_KEY" -H "content-type: application/json"   -d '{"sourceId":"blog","name":"Blog","allowedTypes":["article"]}'
+curl -X POST localhost:3100/api/v1/admin/sources -H "X-Admin-Key: $ADMIN_API_KEY" -H "content-type: application/json"   -d '{"sourceId":"blog","name":"Blog"}'
 
 # 2. Mỗi chatbot: tạo collection, nhận apiKey (hiện một lần)
 curl -X PUT localhost:3100/api/v1/admin/collections/bot-ky-thuat -H "X-Admin-Key: $ADMIN_API_KEY" -H "content-type: application/json"   -d '{"name":"Bot kỹ thuật","rules":{"sourceIds":["blog"],"languages":["vi"]}}'

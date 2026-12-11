@@ -22,7 +22,6 @@ export type Source = {
   sourceId: string;
   name: string;
   status: string;
-  allowedTypes: string[];
   createdAt: string;
   articleCount?: number;
 };

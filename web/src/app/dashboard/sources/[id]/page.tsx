@@ -128,7 +128,7 @@ function KeysSection({ sourceId }: { sourceId: string }) {
 function DocsSection({ s }: { s: SourceDetail }) {
   const info: IntegrationInfo = {
     sourceId: s.sourceId,
-    sourceType: s.allowedTypes?.[0] ?? 'article',
+    sourceType: 'article',
     baseUrl: s.integration.baseUrl,
     ingestPath: s.integration.ingestPath
   };
@@ -157,7 +157,7 @@ function DocsSection({ s }: { s: SourceDetail }) {
               ['Xóa bài', code(`DELETE ${url}/:id?sourceType=…&version=…&language=vi`)],
               ['Xem bài đã gửi', code(`GET ${url}?status=&language=&limit=&cursor=`)],
               ['Giới hạn', `${s.integration.maxItemsPerRequest} bài mỗi request, body tối đa ${s.integration.maxBodyMb} MB`],
-              ['Loại nội dung (sourceType)', s.allowedTypes?.length ? s.allowedTypes.join(', ') : 'Mọi loại']
+              ['Loại nội dung (sourceType)', 'Tự đặt cho từng bài, ví dụ article, product. Cùng mã bài nhưng khác loại là hai bài khác nhau.']
             ]}
           />
         </Step>
@@ -224,7 +224,7 @@ function DocsSection({ s }: { s: SourceDetail }) {
             head={['Mã', 'Ý nghĩa']}
             rows={[
               [<StatusBadge key='202' label='202' tone='success' />, <>Đã nhận. Body có {code('accepted')}, {code('ignored')} (version cũ hoặc nội dung không đổi), {code('failed')} và kết quả từng bài; bài được xử lý ngầm trong vài giây.</>],
-              [<StatusBadge key='400' label='400' tone='warning' />, 'Body sai: thiếu trường, sourceId không khớp X-Source-Id, sourceType không được phép, quá số bài mỗi request.'],
+              [<StatusBadge key='400' label='400' tone='warning' />, 'Body sai: thiếu trường, sourceId không khớp X-Source-Id, quá số bài mỗi request.'],
               [<StatusBadge key='401' label='401' tone='danger' />, 'Chữ ký sai (thường do ký khác body gửi đi hoặc sai path), timestamp lệch giờ, hoặc nguồn không tồn tại hay đã tắt.'],
               [<StatusBadge key='413' label='413' tone='danger' />, `Body quá ${s.integration.maxBodyMb} MB, hãy chia nhỏ batch.`]
             ]}

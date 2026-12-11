@@ -28,7 +28,6 @@ export class IngestBodyDto {
 export class CreateSourceDto {
   @ApiProperty({ example: 'gst-cms', description: '2-100 ký tự: a-z, 0-9, _ hoặc -' }) sourceId!: string;
   @ApiProperty({ example: 'GST CMS' }) name!: string;
-  @ApiPropertyOptional({ type: [String], example: ['cultivation-post', 'news-post'], description: 'Rỗng/bỏ trống = cho mọi sourceType' }) allowedTypes?: string[];
 }
 
 export class CollectionRulesDto {

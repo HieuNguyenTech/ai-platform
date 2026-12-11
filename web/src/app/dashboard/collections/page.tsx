@@ -8,7 +8,7 @@ import { useConfirm } from '@/components/admin/confirm';
 import { DataTable } from '@/components/data-table/data-table';
 import { FilterSelect } from '@/components/data-table/filter-select';
 import { useListParams } from '@/hooks/use-list-params';
-import { FormField, splitList } from '@/components/admin/form-field';
+import { FormField } from '@/components/admin/form-field';
 import { PageHeader } from '@/components/admin/page-header';
 import { RowActions } from '@/components/admin/row-actions';
 import { SecretDialog } from '@/components/admin/secret-dialog';
@@ -20,7 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { api, type Collection, type CollectionRules, type Paginated } from '@/lib/api';
+import { api, type Collection, type CollectionRules, type Paginated, type Source } from '@/lib/api';
 import { formatNumber, formatRelative } from '@/lib/format';
 
 const RULE_FIELDS: { key: keyof CollectionRules; label: string; placeholder: string }[] = [
@@ -31,9 +31,10 @@ const RULE_FIELDS: { key: keyof CollectionRules; label: string; placeholder: str
   { key: 'tags', label: 'Thẻ', placeholder: 'lúa, ngô' }
 ];
 
+/** Hiện nguồn được đọc. Luật cũ có thêm bộ lọc khác vẫn hiện ra, cho tới khi lưu lại chatbot. */
 function RulesSummary({ rules }: { rules: CollectionRules }) {
   const parts = RULE_FIELDS.filter((f) => rules[f.key]?.length);
-  if (!parts.length) return <span className='text-amber-600 dark:text-amber-400'>Toàn bộ dữ liệu</span>;
+  if (!parts.length) return <span className='text-amber-600 dark:text-amber-400'>Tất cả nguồn</span>;
   return (
     <div className='flex flex-wrap gap-1'>
       {parts.map((f) => (
@@ -62,6 +63,21 @@ export default function CollectionsPage() {
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ['collections'] });
 
+  const sources = useQuery({
+    queryKey: ['sources', 'all'],
+    queryFn: () => api<Paginated<Source>>('sources?limit=100'),
+    select: (r) => r.data,
+    enabled: !!editing
+  });
+  const [picked, setPicked] = useState<string[]>([]);
+  const [allSources, setAllSources] = useState(false);
+  const openEditor = (e: Editing) => {
+    const ids = e.mode === 'edit' ? (e.item.rules.sourceIds ?? []) : [];
+    setPicked(ids);
+    setAllSources(e.mode === 'edit' && !Object.values(e.item.rules).some((v) => v?.length));
+    setEditing(e);
+  };
+
   const save = useMutation({
     mutationFn: ({ slug, ...body }: { slug: string; name: string; rules: CollectionRules; allowAll: boolean }) =>
       api<Saved>(`collections/${encodeURIComponent(slug)}`, { method: 'PUT', body }),
@@ -87,7 +103,7 @@ export default function CollectionsPage() {
 
   const current = editing?.mode === 'edit' ? editing.item : null;
   const addButton = (
-    <Button onClick={() => setEditing({ mode: 'create' })}>
+    <Button onClick={() => openEditor({ mode: 'create' })}>
       <Icons.add />
       Thêm chatbot
     </Button>
@@ -98,7 +114,7 @@ export default function CollectionsPage() {
       <PageHeader
         icon={Icons.robot}
         title='Chatbot'
-        description='Mỗi chatbot đọc một phần của kho dữ liệu chung, chọn theo nguồn, ngôn ngữ, danh mục hoặc thẻ. Bấm “Chat và nhúng” để gắn Dify và lấy mã nhúng website.'
+        description='Mỗi chatbot đọc toàn bộ bài của các nguồn được chọn. Bấm “Chat và nhúng” để gắn Dify và lấy mã nhúng website.'
         actions={addButton}
       />
       <DataTable
@@ -123,7 +139,7 @@ export default function CollectionsPage() {
         empty={{
           icon: Icons.robot,
           title: 'Chưa có chatbot nào',
-          description: 'Tạo chatbot rồi chọn dữ liệu nó được phép đọc.',
+          description: 'Tạo chatbot rồi chọn nguồn dữ liệu nó được đọc.',
           action: addButton
         }}
         columns={[
@@ -139,7 +155,7 @@ export default function CollectionsPage() {
               </div>
             )
           },
-          { id: 'rules', header: 'Dữ liệu được đọc', className: 'max-w-80 whitespace-normal', cell: (c) => <RulesSummary rules={c.rules} /> },
+          { id: 'rules', header: 'Nguồn được đọc', className: 'max-w-80 whitespace-normal', cell: (c) => <RulesSummary rules={c.rules} /> },
           { id: 'count', header: 'Số bài', align: 'right', cell: (c) => formatNumber(c.matchingArticles) },
           {
             id: 'chat',
@@ -160,7 +176,7 @@ export default function CollectionsPage() {
                 </Button>
                 <RowActions
                   actions={[
-                    { label: 'Sửa dữ liệu được đọc', icon: Icons.edit, onClick: () => setEditing({ mode: 'edit', item: c }) },
+                    { label: 'Sửa nguồn được đọc', icon: Icons.edit, onClick: () => openEditor({ mode: 'edit', item: c }) },
                     {
                       label: 'Cấp khóa Knowledge mới',
                       icon: Icons.key,
@@ -209,16 +225,16 @@ export default function CollectionsPage() {
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
-              const rules: CollectionRules = {};
-              for (const { key } of RULE_FIELDS) {
-                const v = splitList(String(f.get(key) ?? ''));
-                if (v.length) rules[key] = v;
+              if (!allSources && !picked.length) {
+                toast.error('Chọn ít nhất một nguồn, hoặc chọn “Tất cả nguồn”');
+                return;
               }
+              // Chỉ lọc theo nguồn: chatbot đọc hết bài của các nguồn đã chọn.
               save.mutate({
                 slug: current?.slug ?? String(f.get('slug')).trim(),
                 name: String(f.get('name')).trim(),
-                rules,
-                allowAll: f.get('allowAll') === 'on'
+                rules: allSources ? {} : { sourceIds: picked },
+                allowAll: allSources
               });
             }}
           >
@@ -239,25 +255,45 @@ export default function CollectionsPage() {
               )}
             </div>
             <Separator />
-            <div className='grid gap-1'>
-              <span className='text-sm font-medium'>Dữ liệu chatbot được đọc</span>
-              <p className='text-muted-foreground text-xs'>
-                Nhiều giá trị cách nhau bằng dấu phẩy. Trong một ô là “hoặc”, giữa các ô là “và”. Để trống ô nào là không lọc theo ô đó.
-              </p>
+            <div className='grid gap-3'>
+              <div className='grid gap-1'>
+                <span className='text-sm font-medium'>Nguồn dữ liệu</span>
+                <p className='text-muted-foreground text-xs'>Chatbot đọc toàn bộ bài của các nguồn được chọn, kể cả bài đẩy vào sau này.</p>
+              </div>
+              <Label className='hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-lg border p-3 font-normal'>
+                <Checkbox checked={allSources} onCheckedChange={(v) => setAllSources(v === true)} />
+                <span className='grid'>
+                  <span className='font-medium'>Tất cả nguồn</span>
+                  <span className='text-muted-foreground text-xs'>Gồm cả nguồn được thêm sau này.</span>
+                </span>
+              </Label>
+              {!allSources && (
+                <div className='grid max-h-64 gap-1 overflow-y-auto rounded-lg border p-1'>
+                  {sources.isLoading && <p className='text-muted-foreground p-2 text-sm'>Đang tải nguồn…</p>}
+                  {sources.data?.length === 0 && <p className='text-muted-foreground p-2 text-sm'>Chưa có nguồn nào. Tạo nguồn ở trang Nguồn dữ liệu trước.</p>}
+                  {sources.data?.map((src) => (
+                    <Label key={src.sourceId} className='hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-md p-2 font-normal'>
+                      <Checkbox
+                        checked={picked.includes(src.sourceId)}
+                        onCheckedChange={(v) =>
+                          setPicked((p) => (v === true ? [...p, src.sourceId] : p.filter((x) => x !== src.sourceId)))
+                        }
+                      />
+                      <span className='grid min-w-0 flex-1'>
+                        <span className='truncate font-medium'>{src.name}</span>
+                        <span className='text-muted-foreground truncate font-mono text-xs'>{src.sourceId}</span>
+                      </span>
+                      <span className='text-muted-foreground text-xs'>{formatNumber(src.articleCount ?? 0)} bài</span>
+                    </Label>
+                  ))}
+                </div>
+              )}
+              {current && RULE_FIELDS.some((f) => f.key !== 'sourceIds' && current.rules[f.key]?.length) && (
+                <p className='text-xs text-amber-600 dark:text-amber-400'>
+                  Chatbot này đang có bộ lọc cũ (ngôn ngữ, danh mục, thẻ…). Khi lưu, các bộ lọc đó sẽ được bỏ, chỉ còn lọc theo nguồn.
+                </p>
+              )}
             </div>
-            <div className='grid gap-4 sm:grid-cols-2'>
-              {RULE_FIELDS.map((f) => (
-                <FormField key={f.key} label={f.label} htmlFor={f.key}>
-                  <Input id={f.key} name={f.key} placeholder={f.placeholder} defaultValue={current?.rules[f.key]?.join(', ')} />
-                </FormField>
-              ))}
-            </div>
-            <Label className='flex items-start gap-2 font-normal'>
-              <Checkbox name='allowAll' className='mt-0.5' />
-              <span>
-                Cho phép đọc <b>toàn bộ</b> dữ liệu khi không điền ô nào
-              </span>
-            </Label>
             <DialogFooter>
               <Button type='button' variant='outline' onClick={() => setEditing(null)}>Hủy</Button>
               <Button type='submit' disabled={save.isPending}>{current ? 'Lưu thay đổi' : 'Tạo chatbot'}</Button>

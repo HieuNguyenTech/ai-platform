@@ -9,7 +9,6 @@ export interface Source {
   name: string;
   secret: string;
   status: string;
-  allowed_types: string[];
 }
 
 @Injectable()
@@ -18,24 +17,24 @@ export class SourcesService {
 
   async findActive(sourceId: string): Promise<Source | null> {
     const { rows } = await this.pool.query(
-      `SELECT source_id, name, secret, status, allowed_types FROM sources WHERE source_id = $1 AND status = 'active'`,
+      `SELECT source_id, name, secret, status FROM sources WHERE source_id = $1 AND status = 'active'`,
       [sourceId],
     );
     return rows[0] ?? null;
   }
 
-  async create(sourceId: string, name: string, allowedTypes: string[]) {
+  async create(sourceId: string, name: string) {
     const secret = randomBytes(32).toString('hex');
     await this.pool.query(
-      `INSERT INTO sources (source_id, name, secret, allowed_types) VALUES ($1, $2, $3, $4)`,
-      [sourceId, name, secret, JSON.stringify(allowedTypes)],
+      `INSERT INTO sources (source_id, name, secret) VALUES ($1, $2, $3)`,
+      [sourceId, name, secret],
     );
-    return { sourceId, name, allowedTypes, secret };
+    return { sourceId, name, secret };
   }
 
   async get(sourceId: string) {
     const { rows } = await this.pool.query(
-      `SELECT source_id AS "sourceId", name, status, allowed_types AS "allowedTypes", created_at AS "createdAt"
+      `SELECT source_id AS "sourceId", name, status, created_at AS "createdAt"
          FROM sources WHERE source_id = $1`,
       [sourceId],
     );
@@ -60,7 +59,7 @@ export class SourcesService {
     const params = [p.like, qs(q.status)];
     const [rows, total] = await Promise.all([
       this.pool.query(
-        `SELECT s.source_id AS "sourceId", s.name, s.status, s.allowed_types AS "allowedTypes", s.created_at AS "createdAt",
+        `SELECT s.source_id AS "sourceId", s.name, s.status, s.created_at AS "createdAt",
                 (SELECT count(*)::int FROM articles a WHERE a.source_id = s.source_id AND a.status <> 'deleted') AS "articleCount"
            FROM sources s WHERE ${where} ORDER BY ${p.orderBy} LIMIT $3 OFFSET $4`,
         [...params, p.limit, p.offset],

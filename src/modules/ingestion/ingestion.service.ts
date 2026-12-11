@@ -21,14 +21,6 @@ export class IngestionService {
   constructor(@InjectPool() private readonly pool: Pool) {}
 
   async ingest(source: Source, sourceType: string, items: any[]): Promise<IngestItemResult[]> {
-    if (source.allowed_types.length && !source.allowed_types.includes(sourceType)) {
-      return items.map((it) => ({
-        id: String(it?.id ?? ''),
-        language: String(it?.language ?? 'vi'),
-        status: 'failed' as const,
-        reason: `sourceType "${sourceType}" not allowed for this source`,
-      }));
-    }
     const results: IngestItemResult[] = [];
     for (const it of items) {
       const id = String(it?.id ?? '');

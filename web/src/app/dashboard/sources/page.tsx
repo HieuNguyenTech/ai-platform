@@ -8,8 +8,7 @@ import { toast } from 'sonner';
 import { DataTable } from '@/components/data-table/data-table';
 import { FilterSelect } from '@/components/data-table/filter-select';
 import { useListParams } from '@/hooks/use-list-params';
-import { Badge } from '@/components/ui/badge';
-import { FormField, splitList } from '@/components/admin/form-field';
+import { FormField } from '@/components/admin/form-field';
 import { PageHeader } from '@/components/admin/page-header';
 import { SecretDialog } from '@/components/admin/secret-dialog';
 import { StatusBadge } from '@/components/admin/status-badge';
@@ -32,7 +31,7 @@ export default function SourcesPage() {
     placeholderData: (prev) => prev
   });
   const create = useMutation({
-    mutationFn: (body: { sourceId: string; name: string; allowedTypes: string[] }) =>
+    mutationFn: (body: { sourceId: string; name: string }) =>
       api<Source & { secret: string }>('sources', { method: 'POST', body }),
     onSuccess: (r) => {
       setOpen(false);
@@ -96,22 +95,6 @@ export default function SourcesPage() {
               </div>
             )
           },
-          {
-            id: 'types',
-            header: 'Loại nội dung',
-            cell: (s) =>
-              s.allowedTypes?.length ? (
-                <div className='flex flex-wrap gap-1'>
-                  {s.allowedTypes.map((t) => (
-                    <Badge key={t} variant='outline' className='font-mono'>
-                      {t}
-                    </Badge>
-                  ))}
-                </div>
-              ) : (
-                <span className='text-muted-foreground'>Mọi loại</span>
-              )
-          },
           { id: 'articles', header: 'Số bài', sortKey: 'articles', align: 'right', cell: (s) => formatNumber(s.articleCount) },
           { id: 'status', header: 'Trạng thái', cell: (s) => <StatusBadge status={s.status} /> },
           { id: 'created', header: 'Ngày tạo', sortKey: 'createdAt', cell: (s) => <span className='text-muted-foreground'>{formatDate(s.createdAt)}</span> },
@@ -139,8 +122,7 @@ export default function SourcesPage() {
               const f = new FormData(e.currentTarget);
               create.mutate({
                 sourceId: String(f.get('sourceId')).trim(),
-                name: String(f.get('name')).trim(),
-                allowedTypes: splitList(String(f.get('allowedTypes')))
+                name: String(f.get('name')).trim()
               });
             }}
           >
@@ -153,9 +135,6 @@ export default function SourcesPage() {
             </FormField>
             <FormField label='Mã nguồn' htmlFor='sourceId' hint='Chữ thường, số, dấu gạch. Dùng trong header X-Source-Id, không đổi được sau khi tạo.'>
               <Input id='sourceId' name='sourceId' placeholder='gst-cms' required pattern='[a-z0-9][a-z0-9_\-]{1,99}' className='font-mono' />
-            </FormField>
-            <FormField label='Loại nội dung được phép' htmlFor='allowedTypes' optional hint='Cách nhau bằng dấu phẩy. Để trống là cho phép mọi loại.'>
-              <Input id='allowedTypes' name='allowedTypes' placeholder='article, product' />
             </FormField>
             <DialogFooter>
               <Button type='button' variant='outline' onClick={() => setOpen(false)}>Hủy</Button>

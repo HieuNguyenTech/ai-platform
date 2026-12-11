@@ -35,16 +35,13 @@ export class AdminController {
   /** Tạo source mới. Secret chỉ hiển thị đúng một lần ở response này. */
   @Post('sources')
   async createSource(@Body() body: CreateSourceDto) {
-    const { sourceId, name, allowedTypes } = body ?? {};
+    const { sourceId, name } = body ?? {};
     if (typeof sourceId !== 'string' || !/^[a-z0-9][a-z0-9_-]{1,99}$/.test(sourceId)) {
       throw new BadRequestException('sourceId must match [a-z0-9_-], 2-100 chars');
     }
     if (typeof name !== 'string' || !name.trim()) throw new BadRequestException('name is required');
-    if (allowedTypes !== undefined && !(Array.isArray(allowedTypes) && allowedTypes.every((t) => typeof t === 'string'))) {
-      throw new BadRequestException('allowedTypes must be string[]');
-    }
     try {
-      return await this.sources.create(sourceId, name, allowedTypes ?? []);
+      return await this.sources.create(sourceId, name);
     } catch (e: any) {
       if (e?.code === '23505') throw new BadRequestException('sourceId already exists');
       throw e;
