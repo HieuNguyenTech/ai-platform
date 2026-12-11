@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { esc, textToHtml } from '../../common/text';
 
 /** sourceType của bài nhập tay trên trang admin (bài từ hệ thống nguồn mang sourceType riêng của chúng). */
 export const MANUAL_SOURCE_TYPE = 'manual';
@@ -18,18 +19,6 @@ export interface ManualDoc {
 }
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
-
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/** Văn bản thường -> HTML: mỗi đoạn cách nhau một dòng trống thành một <p>. */
-function textToHtml(text: string) {
-  return text
-    .split(/\n\s*\n/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`)
-    .join('\n');
-}
 
 /** Markdown tối giản -> HTML. Chỉ cần tiêu đề (# ## ###) để chia đoạn đúng; phần còn lại giữ là văn bản. */
 function markdownToHtml(md: string) {

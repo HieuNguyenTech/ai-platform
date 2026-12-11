@@ -58,7 +58,7 @@ export function getConfig(): AppConfig {
     workerEnabled: e.WORKER_ENABLED !== 'false',
     workerPollMs: num(e.WORKER_POLL_MS, 2000),
     jobMaxAttempts: num(e.JOB_MAX_ATTEMPTS, 5),
-    pipelineVersion: num(e.PIPELINE_VERSION, 1),
+    pipelineVersion: num(e.PIPELINE_VERSION, 2),
     maxItemsPerRequest: num(e.MAX_ITEMS_PER_REQUEST, 50),
     maxBodyMb: num(e.MAX_BODY_MB, 5),
     signatureWindowSec: num(e.SIGNATURE_WINDOW_SEC, 300),

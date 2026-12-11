@@ -60,7 +60,8 @@ export class ExternalKnowledgeController {
       records: hits
         .filter((h) => h.similarity >= threshold)
         .map((h) => ({
-          content: h.content,
+          // Dify thường chỉ đưa content cho LLM, nên kèm tên bài để biết thông tin thuộc sản phẩm nào.
+          content: `${h.heading ? `${h.title} - ${h.heading}` : h.title}\n${h.content}`,
           score: h.similarity, // RRF score quá nhỏ để so với ngưỡng của Dify nên dùng cosine similarity
           title: h.heading ? `${h.title} - ${h.heading}` : h.title,
           metadata: {

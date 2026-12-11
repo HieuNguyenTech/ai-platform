@@ -32,6 +32,18 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Văn bản thường -> HTML: mỗi đoạn cách nhau một dòng trống thành một <p>. */
+export function textToHtml(text: string) {
+  return text
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`)
+    .join('\n');
+}
+
 export function sha256(s: string): string {
   return createHash('sha256').update(s).digest('hex');
 }

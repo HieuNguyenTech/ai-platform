@@ -7,8 +7,17 @@ export interface Chunk {
 
 const MAX_CHARS = 1200;
 const OVERLAP_CHARS = 150;
+/** Bài ngắn (vd. sản phẩm) giữ nguyên một đoạn: tìm trúng là có đủ thông số, vùng thích nghi, giới thiệu. */
+const WHOLE_DOC_CHARS = 2000;
+/** Mục ngắn hơn mức này được gộp với mục liền kề thay vì thành một đoạn vụn. */
+const MIN_CHARS = 300;
 
-/** Tách HTML theo <h1>-<h3>, mỗi mục gom đoạn văn thành chunk <= MAX_CHARS. */
+interface Section {
+  heading: string | null;
+  text: string;
+}
+
+/** Tách HTML theo <h1>-<h3>, mỗi mục gom đoạn văn thành chunk <= MAX_CHARS; bài ngắn giữ một chunk, mục ngắn được gộp. */
 export function chunkHtml(html: string): Chunk[] {
   const sections: { heading: string | null; body: string }[] = [];
   const re = /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi;
@@ -22,13 +31,31 @@ export function chunkHtml(html: string): Chunk[] {
   }
   sections.push({ heading, body: html.slice(last) });
 
-  const out: Chunk[] = [];
+  const filled = sections.map((s) => ({ heading: s.heading, text: htmlToText(s.body) })).filter((s) => s.text);
+  if (!filled.length) return [];
+  if (joinSections(filled).length <= WHOLE_DOC_CHARS) return [toChunk(filled)];
+  return groupShort(filled).flatMap((g) =>
+    g.length > 1 ? [toChunk(g)] : pack(g[0].text).map((content) => ({ heading: g[0].heading, content })),
+  );
+}
+
+/** Gộp các mục liền kề khi một bên quá ngắn, miễn tổng không vượt MAX_CHARS. */
+function groupShort(sections: Section[]): Section[][] {
+  const groups: Section[][] = [];
   for (const s of sections) {
-    const text = htmlToText(s.body);
-    if (!text) continue;
-    for (const piece of pack(text)) out.push({ heading: s.heading, content: piece });
+    const prev = groups[groups.length - 1];
+    const short = prev && (s.text.length < MIN_CHARS || joinSections(prev).length < MIN_CHARS);
+    if (short && joinSections([...prev, s]).length <= MAX_CHARS) prev.push(s);
+    else groups.push([s]);
   }
-  return out;
+  return groups;
+}
+
+const joinSections = (ss: Section[]) => ss.map((s) => (s.heading ? `## ${s.heading}\n${s.text}` : s.text)).join('\n\n');
+
+/** Một mục thì giữ tiêu đề ở cột heading; nhiều mục thì tiêu đề nằm trong nội dung. */
+function toChunk(ss: Section[]): Chunk {
+  return ss.length === 1 ? { heading: ss[0].heading, content: ss[0].text } : { heading: null, content: joinSections(ss) };
 }
 
 function pack(text: string): string[] {

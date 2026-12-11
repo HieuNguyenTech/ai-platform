@@ -32,6 +32,28 @@ export function samplePayload(i: IntegrationInfo) {
   );
 }
 
+/** Bản ghi nguyên gốc của hệ thống nguồn: tên field tùy ý, platform tự quét. */
+export function rawSamplePayload(i: IntegrationInfo) {
+  return JSON.stringify(
+    {
+      sourceId: i.sourceId,
+      sourceType: 'product',
+      items: [
+        {
+          id: '6a153e55',
+          title: 'Lúa lai F1 GS55',
+          specifications: [{ label: 'Thời gian sinh trưởng', value: '90 - 127 ngày' }],
+          adaptationRegions: ['Miền Bắc', 'Tây Nguyên'],
+          mua_vu: 'Vụ Xuân, vụ Hè',
+          updatedAt: '2026-09-10T06:41:41.984Z'
+        }
+      ]
+    },
+    null,
+    2
+  );
+}
+
 export function nodeSample(i: IntegrationInfo) {
   return `// Node.js 18+ (không cần thư viện ngoài)
 import { createHmac, randomUUID } from 'node:crypto';

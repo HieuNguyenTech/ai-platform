@@ -104,6 +104,16 @@ await fetch(BASE + path, { method: 'POST', body, headers: {
 
 Xóa bài: `DELETE /api/v1/ingest/articles/:id?sourceType=article&version=<n>[&language=vi]` (ký cả query).
 
+## Đẩy nguyên bản ghi (tên field tùy ý)
+
+Không cần map field. Đưa nguyên JSON vào `items`, platform (`src/modules/ingestion/normalize.ts`) tự:
+- tìm mã (`id`, `_id`, `sku`...), tiêu đề (`title`, `name`, `ten`...) và version (`version` hoặc `updatedAt`, lấy số lớn hơn; không có thì dùng giờ nhận);
+- quét mọi field còn lại: chữ, số, danh sách, object lồng nhau, HTML, rich text (Lexical, Tiptap, EditorJS), JSON dạng chuỗi;
+- bỏ field kỹ thuật (id, ngày tạo, slug, thứ tự...), tồn kho, và field nhạy cảm (password, token, email, phone, giá nhập...). **Field nội bộ có tên khác không tự nhận ra được, nguồn đừng gửi sang.**
+- bản nháp/đã ẩn (`_status: draft`, `isActive: false`...) được lưu với `visibility=private` nên chatbot không đọc.
+
+Giá trị song ngữ `{vi, en}` lấy theo `language` của item; muốn cả hai thì gửi hai item. Item đúng mẫu chuẩn (`title`, `content`, `version`, không có field lạ) được giữ nguyên.
+
 ## Với cms-base (BlogPost, Mongo, song ngữ)
 
 - Mỗi ngôn ngữ gửi thành một item riêng: `{ id: "<_id>", language: "vi", title: title.vi, content: content.vi, ... }`.

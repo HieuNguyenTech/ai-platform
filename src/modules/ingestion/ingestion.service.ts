@@ -5,6 +5,7 @@ import { getConfig } from '../../common/config';
 import { sha256 } from '../../common/text';
 import { InjectPool, withTx } from '../../db/db.module';
 import { Source } from '../auth/sources.service';
+import { normalizeItem } from './normalize';
 
 export interface IngestItemResult {
   id: string;
@@ -22,7 +23,8 @@ export class IngestionService {
 
   async ingest(source: Source, sourceType: string, items: any[]): Promise<IngestItemResult[]> {
     const results: IngestItemResult[] = [];
-    for (const it of items) {
+    for (const raw of items) {
+      const it = normalizeItem(raw);
       const id = String(it?.id ?? '');
       const language = isStr(it?.language) && it.language ? it.language : 'vi';
       try {
@@ -165,7 +167,7 @@ function validate(it: any): string | null {
   if (!it || typeof it !== 'object') return 'item must be an object';
   if (!(isStr(it.id) || typeof it.id === 'number') || String(it.id) === '') return 'id is required';
   if (!isStr(it.title) || !it.title.trim()) return 'title is required';
-  if (!isStr(it.content)) return 'content must be a string';
+  if (!isStr(it.content)) return 'no readable information found in item';
   if (!Number.isFinite(Number(it.version))) return 'version must be a number';
   if (it.publishedAt && Number.isNaN(new Date(it.publishedAt).getTime())) return 'publishedAt invalid';
   if (it.updatedAt && Number.isNaN(new Date(it.updatedAt).getTime())) return 'updatedAt invalid';

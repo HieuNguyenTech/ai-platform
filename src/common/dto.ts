@@ -5,6 +5,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
  * (không dùng class-validator), nên các lớp này không thay đổi hành vi chạy.
  */
 
+/** Mẫu chuẩn. Cũng có thể gửi nguyên bản ghi với tên field bất kỳ: xem ingestion/normalize.ts. */
 export class IngestItemDto {
   @ApiProperty({ example: '1234', description: 'ID bài ở hệ thống nguồn (chuỗi)' }) id!: string;
   @ApiProperty({ example: 'vi' }) language!: string;
@@ -22,7 +23,7 @@ export class IngestItemDto {
 export class IngestBodyDto {
   @ApiProperty({ example: 'gst-cms', description: 'Phải trùng nguồn trong X-Source-Id' }) sourceId!: string;
   @ApiProperty({ example: 'cultivation-post' }) sourceType!: string;
-  @ApiProperty({ type: [IngestItemDto], description: 'Tối đa MAX_ITEMS_PER_REQUEST (mặc định 50)' }) items!: IngestItemDto[];
+  @ApiProperty({ type: [IngestItemDto], description: 'Tối đa MAX_ITEMS_PER_REQUEST (mặc định 50). Có thể gửi nguyên bản ghi với tên field tùy ý; platform tự tìm id, tiêu đề, updatedAt và quét các field còn lại' }) items!: IngestItemDto[];
 }
 
 export class CreateSourceDto {

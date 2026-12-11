@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type Source } from '@/lib/api';
 import { formatDate } from '@/lib/format';
-import { curlSample, nodeSample, phpSample, pythonSample, samplePayload, type IntegrationInfo } from '@/lib/integration-docs';
+import { curlSample, nodeSample, phpSample, pythonSample, rawSamplePayload, samplePayload, type IntegrationInfo } from '@/lib/integration-docs';
 
 type SourceDetail = Source & {
   integration: { baseUrl: string; ingestPath: string; maxItemsPerRequest: number; maxBodyMb: number; signatureWindowSec: number };
@@ -139,7 +139,7 @@ function DocsSection({ s }: { s: SourceDetail }) {
   return (
     <Section
       title='Tài liệu tích hợp'
-      description='Hệ thống nguồn gửi bài sang; platform tự chia đoạn, tạo embedding và đưa vào các chatbot có luật lọc khớp. Gửi lại cùng bài với version lớn hơn để cập nhật.'
+      description='Hệ thống nguồn gửi dữ liệu sang; platform tự chia đoạn, tạo embedding và đưa vào các chatbot có luật lọc khớp. Gửi lại cùng bài với version lớn hơn để cập nhật.'
     >
       <div className='grid gap-8'>
         {s.integration.baseUrl.includes('localhost') && (
@@ -189,14 +189,21 @@ function DocsSection({ s }: { s: SourceDetail }) {
         </Step>
 
         <Step n={3} title='Nội dung gửi'>
-          <CodeBlock label='body.json' code={samplePayload(info)} />
+          <p className='text-muted-foreground'>
+            Cách đơn giản nhất: đưa nguyên bản ghi của bạn vào {code('items')}, tên field tùy ý. Platform tự tìm mã, tiêu đề, thời gian cập nhật và quét
+            mọi field còn lại. Mọi field gửi sang đều có thể được chatbot trả lời cho khách, nên đừng gửi thông tin nội bộ.
+          </p>
+          <CodeBlock label='Nguyên bản ghi' code={rawSamplePayload(info)} />
+          <p className='text-muted-foreground'>Hoặc tự soạn theo mẫu chuẩn để kiểm soát chính xác nội dung:</p>
+          <CodeBlock label='Mẫu chuẩn' code={samplePayload(info)} />
           <KeyValueTable
             head={['Trường', 'Ý nghĩa']}
             rows={[
               [<>{code('id')} · bắt buộc</>, 'Mã bài ở hệ thống nguồn (chuỗi)'],
-              [<>{code('language')} · bắt buộc</>, <>{code('vi')} hoặc {code('en')}; cùng một id có thể có nhiều ngôn ngữ</>],
-              [<>{code('title')}, {code('content')} · bắt buộc</>, 'Nội dung là HTML hoặc văn bản; thẻ h1-h3 dùng để chia đoạn'],
-              [<>{code('version')} · bắt buộc</>, 'Số tăng dần, thường là updatedAt tính bằng ms. Bản có version không lớn hơn bản đang lưu sẽ bị bỏ qua'],
+              [code('language'), <>{code('vi')} (mặc định) hoặc {code('en')}; cùng một id có thể có nhiều ngôn ngữ</>],
+              [<>{code('title')} · bắt buộc</>, 'Tên bài. Với bản ghi nguyên gốc, các tên như name, ten, productName cũng được nhận'],
+              [code('content'), 'Nội dung là HTML hoặc văn bản; thẻ h1-h3 dùng để chia đoạn'],
+              [<>{code('version')} hoặc {code('updatedAt')}</>, 'Version là số tăng dần; không gửi thì lấy từ updatedAt (ms). Bản có version không lớn hơn bản đang lưu sẽ bị bỏ qua'],
               [<>{code('category')}, {code('metadata.tags')}</>, 'Dùng cho luật lọc của chatbot'],
               [code('visibility'), <>Chỉ bài {code('public')} được chatbot dùng</>],
               [code('metadata.url'), 'Link bài gốc, chatbot có thể dẫn nguồn']
