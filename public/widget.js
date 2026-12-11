@@ -117,6 +117,9 @@
     var side = cfg.position === 'left' ? 'left' : 'right';
     var title = cfg.title || 'Trợ lý';
     var avatarUrl = /^https?:\/\//i.test(cfg.avatarUrl || '') ? cfg.avatarUrl : '';
+    // Ảnh upload lên platform (/media/<id>/file): luôn tải qua cùng địa chỉ API của widget (https, qua proxy), tránh link http/IP cũ bị chặn mixed content.
+    var mediaPath = avatarUrl.match(/\/media\/[0-9a-f-]{36}\/file$/i);
+    if (mediaPath) avatarUrl = API + mediaPath[0];
     // Ảnh bot: avatarUrl nếu có (tải lỗi thì quay về biểu tượng mặc định), không thì biểu tượng mặc định.
     function avatarHtml() { return avatarUrl ? '<img alt="" src="' + esc(avatarUrl) + '">' : ICON.bot; }
 
