@@ -64,6 +64,15 @@ function header(req: FastifyRequest, name: string): string | undefined {
   return Array.isArray(v) ? v[0] : v;
 }
 
+function refererOrigin(ref: string | undefined): string | undefined {
+  if (!ref) return undefined;
+  try {
+    return new URL(ref).origin;
+  } catch {
+    return undefined;
+  }
+}
+
 @ApiTags('Chat')
 @Controller()
 export class ChatController {
@@ -80,7 +89,9 @@ export class ChatController {
   private async authorize(slug: string, req: FastifyRequest) {
     const rt = await this.settings.runtime(slug);
     if (!rt) throw new NotFoundException('Chatbot không tồn tại');
-    const origin = header(req, 'origin');
+    // Trình duyệt không gửi Origin cho GET cùng domain (khi widget được proxy chung domain với trang),
+    // nên lấy origin từ Referer làm dự phòng.
+    const origin = header(req, 'origin') ?? refererOrigin(header(req, 'referer'));
     const auth = header(req, 'authorization');
     let channel: 'api' | 'widget';
     if (auth?.startsWith('Bearer ')) {
