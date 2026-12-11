@@ -274,7 +274,7 @@ function CollectionForm({
         </section>
       </div>
 
-      <DialogFooter className='border-t px-6 py-4'>
+      <DialogFooter className='m-0 px-6 py-4'>
         <Button type='button' variant='outline' onClick={onClose}>
           Hủy
         </Button>

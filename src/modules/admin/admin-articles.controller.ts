@@ -18,7 +18,12 @@ import { paginated, parseList, qs } from '../../common/pagination';
 import { sha256 } from '../../common/text';
 import { InjectPool, toVector, withTx } from '../../db/db.module';
 import { AdminKeyGuard } from '../auth/key.guards';
+import { SourcesService } from '../auth/sources.service';
 import { EmbedderService } from '../ingestion/embedder.service';
+import { IngestionService } from '../ingestion/ingestion.service';
+import { MANUAL_SOURCE_TYPE, ManualDoc, toIngestItem } from './manual-import';
+
+const MAX_IMPORT_DOCS = 20;
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const ID = (v: string) => {
@@ -36,7 +41,33 @@ export class AdminArticlesController {
   constructor(
     @InjectPool() private readonly pool: Pool,
     private readonly embedder: EmbedderService,
+    private readonly ingestion: IngestionService,
+    private readonly sources: SourcesService,
   ) {}
+
+  /**
+   * Nhập tài liệu thủ công vào một nguồn (không cần hệ thống nguồn ký request).
+   * Mỗi tài liệu là một bài mới (sourceType "manual"), được chia đoạn và tạo embedding như bài đồng bộ.
+   */
+  @Post('sources/:id/import')
+  async importDocs(@Param('id') sourceId: string, @Body() body: { documents?: ManualDoc[] }) {
+    const source = await this.sources.findActive(sourceId);
+    if (!source) throw new NotFoundException('Nguồn không tồn tại hoặc đã tắt');
+    const docs = body?.documents;
+    if (!Array.isArray(docs) || !docs.length) throw new BadRequestException('Cần ít nhất một tài liệu');
+    if (docs.length > MAX_IMPORT_DOCS) throw new BadRequestException(`Tối đa ${MAX_IMPORT_DOCS} tài liệu mỗi lần`);
+    const results = [];
+    for (const doc of docs) {
+      try {
+        const item = await toIngestItem(doc);
+        const [r] = await this.ingestion.ingest(source, MANUAL_SOURCE_TYPE, [item]);
+        results.push({ title: item.title, ...r });
+      } catch (e) {
+        results.push({ title: String(doc?.title ?? ''), status: 'failed' as const, reason: (e as Error).message });
+      }
+    }
+    return { results };
+  }
 
   @Get('sources/:id/articles')
   async list(@Param('id') sourceId: string, @Query() q: Record<string, unknown>) {

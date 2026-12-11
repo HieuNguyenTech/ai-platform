@@ -9,6 +9,6 @@ import { WorkerService } from './worker.service';
   imports: [AuthModule],
   controllers: [IngestionController],
   providers: [IngestionService, WorkerService, EmbedderService],
-  exports: [EmbedderService],
+  exports: [EmbedderService, IngestionService],
 })
 export class IngestionModule {}

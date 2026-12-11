@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { ImportDialog } from '@/components/admin/import-dialog';
 import Link from 'next/link';
 import { use, useState } from 'react';
 import { toast } from 'sonner';
@@ -244,6 +245,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
   const { id } = use(params);
   const source = useQuery({ queryKey: ['source', id], queryFn: () => api<SourceDetail>(`sources/${encodeURIComponent(id)}`) });
   const s = source.data;
+  const [importing, setImporting] = useState(false);
 
   return (
     <>
@@ -258,12 +260,21 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
           )
         }
         actions={
-          <Button variant='outline' nativeButton={false} render={<Link href='/dashboard/sources' />}>
-            <Icons.chevronLeft />
-            Danh sách nguồn
-          </Button>
+          <>
+            <Button variant='outline' nativeButton={false} render={<Link href='/dashboard/sources' />}>
+              <Icons.chevronLeft />
+              Danh sách nguồn
+            </Button>
+            {s?.status === 'active' && (
+              <Button onClick={() => setImporting(true)}>
+                <Icons.upload />
+                Nhập tài liệu
+              </Button>
+            )}
+          </>
         }
       />
+      {s && <ImportDialog sourceId={s.sourceId} open={importing} onClose={() => setImporting(false)} />}
       {source.error && <p className='text-destructive text-sm'>{source.error.message}</p>}
       {s && (
         <Tabs defaultValue='articles' className='gap-6'>

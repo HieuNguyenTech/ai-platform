@@ -303,7 +303,7 @@ function SettingsForm({ settings, onDone }: { settings: ChatSettings; onDone: ()
         </div>
       </Tabs>
 
-      <DialogFooter className='border-t px-6 py-4'>
+      <DialogFooter className='m-0 px-6 py-4'>
         <Button type='button' variant='outline' onClick={onDone}>
           Đóng
         </Button>
