@@ -11,7 +11,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
-  # API + worker của platform. Chạy: docker compose up -d --build   (kèm embeddings: --profile embeddings)
+  # API + worker của platform. Chạy: docker compose up -d --build   (embeddings chạy kèm mặc định)
   app:
     build: .
     restart: unless-stopped
@@ -35,6 +35,7 @@ services:
       - "3100:3100"
     depends_on:
       - postgres
+      - embeddings
 
   # Giao diện quản trị (Next.js + shadcn), mã nguồn trong ./web. Đăng nhập bằng ADMIN_API_KEY.
   web:
@@ -54,12 +55,12 @@ services:
   # Lần đầu tải model BAAI/bge-m3 (~2.3GB) rồi cache trong volume. Cần ~4GB RAM cho container; --max-batch-tokens thấp để khỏi OOM. Có GPU thì dùng image "...:1.8" (CUDA).
   embeddings:
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
+    restart: unless-stopped
     command: --model-id BAAI/bge-m3 --auto-truncate --max-client-batch-size 32 --max-batch-tokens 4096 --max-concurrent-requests 8
     ports:
       - "8080:80"
     volumes:
       - embeddings_cache:/data
-    profiles: ["embeddings"]
 
 networks:
   # Tạo tự động nếu chưa có; Dify (compose riêng) khai báo nó là external

@@ -8,7 +8,7 @@ NestJS 11 (Fastify) + PostgreSQL/pgvector. Modular monolith: `articles`, `ingest
 ```bash
 cp .env.example .env        # đổi ADMIN_API_KEY, MCP_API_KEY (mặc định embedding đã trỏ tới bge-m3 chạy tại máy)
 docker compose up -d                              # Postgres + pgvector (cổng 5433)
-docker compose --profile embeddings up -d         # embedding mã nguồn mở bge-m3 (lần đầu tải ~2.3GB, cần ~4GB RAM)
+docker compose up -d         # embedding mã nguồn mở bge-m3 (lần đầu tải ~2.3GB, cần ~4GB RAM)
 npm install
 npm run build
 npm run migrate             # tạo bảng; số chiều vector lấy từ EMBEDDING_DIM
@@ -136,7 +136,7 @@ Swagger UI: `GET /docs`, OpenAPI JSON: `GET /docs-json`. Tắt bằng `SWAGGER_E
 
 ```
 cp .env.example .env     # đổi ADMIN_API_KEY, MCP_API_KEY (DATABASE_URL và EMBEDDING_BASE_URL trong container tự ghi đè)
-docker compose --profile embeddings up -d --build
+docker compose up -d --build
 ```
 
 Cập nhật phiên bản mới: `git pull && docker compose up -d --build app`. Container tự chạy migration (`node dist/db/migrate.js`) mỗi lần khởi động rồi mới bật app; migration đã áp dụng thì bỏ qua.
