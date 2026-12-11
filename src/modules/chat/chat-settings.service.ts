@@ -4,11 +4,14 @@ import { Pool } from 'pg';
 import { getConfig } from '../../common/config';
 import { decryptSecret, encryptSecret } from '../../common/crypto';
 import { InjectPool } from '../../db/db.module';
+import { MediaService } from '../media/media.service';
 
 export interface WidgetConfig {
   title?: string;
   /** Dòng nhỏ dưới tiêu đề, ví dụ "Thường trả lời trong vài giây". */
   subtitle?: string;
+  /** Ảnh đại diện của bot (URL http/https). Bỏ trống = dùng biểu tượng mặc định. */
+  avatarUrl?: string;
   greeting?: string;
   /** Câu hỏi gợi ý hiện khi chưa có tin nhắn (tối đa 6). */
   suggestions?: string[];
@@ -75,6 +78,8 @@ function parseWidget(input: unknown): WidgetConfig {
   };
   const color = str('color', 20);
   if (color && !/^#[0-9a-f]{3,8}$/i.test(color)) throw new BadRequestException('widget.color must be a hex color like #16a34a');
+  const avatarUrl = str('avatarUrl', 500);
+  if (avatarUrl && !/^https?:\/\//i.test(avatarUrl)) throw new BadRequestException('widget.avatarUrl must be an http(s) URL');
   const position = str('position', 10);
   if (position && position !== 'right' && position !== 'left') throw new BadRequestException('widget.position must be right or left');
   let suggestions: string[] | undefined;
@@ -88,6 +93,7 @@ function parseWidget(input: unknown): WidgetConfig {
   return {
     title: str('title', 80),
     subtitle: str('subtitle', 120),
+    avatarUrl,
     suggestions,
     greeting: str('greeting', 500),
     placeholder: str('placeholder', 120),
@@ -98,7 +104,10 @@ function parseWidget(input: unknown): WidgetConfig {
 
 @Injectable()
 export class ChatSettingsService {
-  constructor(@InjectPool() private readonly pool: Pool) {}
+  constructor(
+    @InjectPool() private readonly pool: Pool,
+    private readonly media: MediaService,
+  ) {}
 
   private async row(slug: string) {
     const { rows } = await this.pool.query(
@@ -150,6 +159,9 @@ export class ChatSettingsService {
         WHERE slug=$1 RETURNING slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget`,
       [slug, enabled, keyEnc, origins, widget, publicKey],
     );
+    // Đổi hoặc bỏ ảnh đại diện thì xóa file cũ đã tải lên.
+    const oldAvatar = r.widget?.avatarUrl;
+    if (oldAvatar && oldAvatar !== widget?.avatarUrl) await this.media.removeByUrl(oldAvatar);
     return this.view(rows[0]);
   }
 

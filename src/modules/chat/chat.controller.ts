@@ -40,6 +40,7 @@ class ChatBodyDto {
 class WidgetDto {
   @ApiPropertyOptional({ example: 'Trợ lý GST' }) title?: string;
   @ApiPropertyOptional({ example: 'Thường trả lời trong vài giây' }) subtitle?: string;
+  @ApiPropertyOptional({ example: 'https://ai.gst.vn/media/<id>/file', description: 'Ảnh đại diện bot; bỏ trống = biểu tượng mặc định' }) avatarUrl?: string;
   @ApiPropertyOptional({ example: 'Xin chào! Tôi có thể giúp gì cho bạn?' }) greeting?: string;
   @ApiPropertyOptional({ type: [String], example: ['Gieo mạ khi nào?', 'Bón phân cho ngô thế nào?'] }) suggestions?: string[];
   @ApiPropertyOptional({ example: 'Nhập câu hỏi…' }) placeholder?: string;

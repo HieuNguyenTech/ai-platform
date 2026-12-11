@@ -63,11 +63,22 @@ export type FailedJob = {
 export type WidgetConfig = {
   title?: string;
   subtitle?: string;
+  avatarUrl?: string;
   suggestions?: string[];
   greeting?: string;
   placeholder?: string;
   color?: string;
   position?: 'right' | 'left';
+};
+
+export type Media = {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  size: number;
+  folder: string;
+  url: string;
+  createdAt: string;
 };
 
 export type ChatSettings = {

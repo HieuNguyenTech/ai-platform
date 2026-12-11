@@ -8,10 +8,11 @@ import { ContentViewModule } from './modules/content-view/content-view.module';
 import { ExternalKnowledgeModule } from './modules/external-knowledge/external-knowledge.module';
 import { IngestionModule } from './modules/ingestion/ingestion.module';
 import { ChatModule } from './modules/chat/chat.module';
+import { MediaModule } from './modules/media/media.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { SearchModule } from './modules/search/search.module';
 
 @Module({
-  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule, ChatModule],
+  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule, ChatModule, MediaModule],
 })
 export class AppModule {}

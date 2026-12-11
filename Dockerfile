@@ -16,6 +16,8 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY migrations ./migrations
 COPY public ./public
+# Thư mục file tải lên (gắn volume media trong docker-compose)
+RUN mkdir -p /data/media && chown node:node /data/media
 EXPOSE 3100
 USER node
 CMD ["sh", "-c", "node dist/db/migrate.js && node dist/main.js"]

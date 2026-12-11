@@ -21,6 +21,8 @@ export interface AppConfig {
   publicBaseUrl: string;
   chatRateLimitPerMin: number;
   chatMaxQueryChars: number;
+  mediaRoot: string;
+  mediaMaxMb: number;
 }
 
 let cached: AppConfig | undefined;
@@ -65,6 +67,8 @@ export function getConfig(): AppConfig {
     publicBaseUrl: (e.PUBLIC_BASE_URL ?? 'http://localhost:3100').replace(/\/+$/, ''),
     chatRateLimitPerMin: Math.max(1, num(e.CHAT_RATE_LIMIT_PER_MIN, 20)),
     chatMaxQueryChars: Math.max(100, num(e.CHAT_MAX_QUERY_CHARS, 2000)),
+    mediaRoot: e.MEDIA_ROOT || 'storage/media',
+    mediaMaxMb: Math.max(1, num(e.MEDIA_MAX_MB, 2)),
   };
   return cached;
 }

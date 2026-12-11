@@ -116,6 +116,9 @@
     var fg = onColor(color);
     var side = cfg.position === 'left' ? 'left' : 'right';
     var title = cfg.title || 'Trợ lý';
+    var avatarUrl = /^https?:\/\//i.test(cfg.avatarUrl || '') ? cfg.avatarUrl : '';
+    // Ảnh bot: avatarUrl nếu có (tải lỗi thì quay về biểu tượng mặc định), không thì biểu tượng mặc định.
+    function avatarHtml() { return avatarUrl ? '<img alt="" src="' + esc(avatarUrl) + '">' : ICON.bot; }
 
     var host = document.createElement('div');
     host.setAttribute('data-gst-chat', BOT);
@@ -159,6 +162,9 @@
       '.panel.scrolled .head::after{box-shadow:0 -6px 14px -6px rgba(0,0,0,.25)}' +
       '.avatar{position:relative;width:42px;height:42px;flex:none;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--fg) 20%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 25%,transparent);padding:9px}' +
       '.avatar::after{content:"";position:absolute;right:-3px;bottom:-3px;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid var(--c)}' +
+      '.has-img{padding:0!important;background:var(--bubble)!important}' +
+      '.avatar img,.av img,.big img{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}' +
+      '.bname{font-size:12px;font-weight:600;color:var(--muted);padding:0 4px}' +
       '.who{flex:1;min-width:0}' +
       '.who b{display:block;font-size:16px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '.who span{display:block;font-size:12.5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
@@ -230,7 +236,7 @@
       '<button class="launcher" aria-label="Mở khung chat" aria-expanded="false" aria-haspopup="dialog">' +
       '<i class="i-chat">' + ICON.chat + '</i><i class="i-close">' + ICON.close + '</i><span class="badge"></span></button>' +
       '<section class="panel" role="dialog" aria-modal="false" aria-label="">' +
-      '<header class="head"><div class="avatar">' + ICON.bot + '</div><div class="who"><b></b><span></span></div>' +
+      '<header class="head"><div class="avatar">' + avatarHtml() + '</div><div class="who"><b></b><span></span></div>' +
       '<button class="hbtn reset" title="Bắt đầu cuộc trò chuyện mới" aria-label="Cuộc trò chuyện mới">' + ICON.reset + '</button>' +
       '<button class="hbtn min" title="Thu nhỏ" aria-label="Thu nhỏ khung chat">' + ICON.down + '</button></header>' +
       '<div class="list" role="log" aria-live="polite" aria-relevant="additions"></div>' +
@@ -243,6 +249,13 @@
     var $ = function (s) { return root.querySelector(s); };
     var panel = $('.panel'), list = $('.list'), input = $('textarea'), send = $('.send');
     var launcher = $('.launcher'), badge = $('.badge'), teaser = $('.teaser'), count = $('.count');
+    function fixAvatars(box) {
+      var img = box && box.querySelector('img');
+      if (!img) return;
+      box.classList.add('has-img');
+      img.onerror = function () { avatarUrl = ''; box.classList.remove('has-img'); box.innerHTML = ICON.bot; };
+    }
+    fixAvatars($('.avatar'));
     $('.who b').textContent = title;
     $('.who span').textContent = cfg.subtitle || 'Trực tuyến · trả lời ngay';
     panel.setAttribute('aria-label', title);
@@ -264,9 +277,10 @@
       r.className = 'row ' + (role === 'user' ? 'me' : 'bot');
       if (opts.noAnim) r.style.animation = 'none';
       r.innerHTML =
-        (role === 'user' ? '' : '<div class="av">' + ICON.bot + '</div>') +
-        '<div class="col"><div class="bubble"></div><div class="meta"><span class="t"></span></div></div>';
+        (role === 'user' ? '' : '<div class="av">' + avatarHtml() + '</div>') +
+        '<div class="col">' + (role === 'user' ? '' : '<div class="bname"></div>') + '<div class="bubble"></div><div class="meta"><span class="t"></span></div></div>';
       r.querySelector('.bubble').innerHTML = html;
+      if (role !== 'user') { r.querySelector('.bname').textContent = title; fixAvatars(r.querySelector('.av')); }
       r.querySelector('.t').textContent = ts ? time(ts) : '';
       list.appendChild(r);
       scroll(true);
@@ -317,7 +331,8 @@
       if (!history.length) {
         var hero = document.createElement('div');
         hero.className = 'hero';
-        hero.innerHTML = '<div class="big">' + ICON.bot + '</div><h3></h3><div class="g"></div>';
+        hero.innerHTML = '<div class="big">' + avatarHtml() + '</div><h3></h3><div class="g"></div>';
+        fixAvatars(hero.querySelector('.big'));
         hero.querySelector('h3').textContent = title;
         hero.querySelector('.g').innerHTML = md(cfg.greeting || 'Xin chào! Bạn cần hỗ trợ gì?');
         list.appendChild(hero);

@@ -20,6 +20,9 @@ services:
       # Ghi đè cho mạng nội bộ của compose (không dùng localhost trong container)
       DATABASE_URL: postgres://gst:gst@postgres:5432/gst_ai
       EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL_DOCKER:-http://embeddings:80/v1}
+      MEDIA_ROOT: /data/media
+    volumes:
+      - media:/data/media
     # Dify chạy ngoài compose này: trên máy dùng host.docker.internal; trên server nối chung network docker
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -65,4 +68,5 @@ networks:
 
 volumes:
   pgdata:
+  media:
   embeddings_cache:
