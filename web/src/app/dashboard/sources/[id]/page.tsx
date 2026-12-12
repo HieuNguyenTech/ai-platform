@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImportDialog } from '@/components/admin/import-dialog';
 import Link from 'next/link';
 import { use, useState } from 'react';
@@ -14,16 +14,50 @@ import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type Source } from '@/lib/api';
-import { formatDate } from '@/lib/format';
+import { formatBytes, formatDate } from '@/lib/format';
 import { curlSample, nodeSample, phpSample, pythonSample, rawSamplePayload, samplePayload, type IntegrationInfo } from '@/lib/integration-docs';
 
 type SourceDetail = Source & {
   integration: { baseUrl: string; ingestPath: string; maxItemsPerRequest: number; maxBodyMb: number; signatureWindowSec: number };
 };
+
+function StorageLimit({ sourceId, used, limit }: { sourceId: string; used: number; limit: number | null }) {
+  const qc = useQueryClient();
+  const [mb, setMb] = useState(limit ? String(Math.round(limit / 1048576)) : '');
+  const save = useMutation({
+    mutationFn: () => api(`sources/${encodeURIComponent(sourceId)}/storage-limit`, { method: 'PUT', body: { limitBytes: Number(mb) > 0 ? Number(mb) * 1048576 : null } }),
+    onSuccess: () => {
+      toast.success('Đã lưu giới hạn dung lượng');
+      qc.invalidateQueries({ queryKey: ['source', sourceId] });
+    },
+    onError: (e) => toast.error(e.message)
+  });
+  const pct = limit ? Math.min(100, (used / limit) * 100) : 0;
+  return (
+    <div className='flex flex-wrap items-center gap-4 rounded-lg border p-4'>
+      <div className='grid min-w-48 flex-1 gap-1'>
+        <span className='text-sm font-medium'>
+          Dung lượng: {formatBytes(used)}
+          {limit ? ` / ${formatBytes(limit)}` : ' (không giới hạn)'}
+        </span>
+        {limit ? <Progress value={pct} /> : null}
+        <span className='text-muted-foreground text-xs'>Tính theo mức chiếm DB thực tế (bài + đoạn + vector). Hết hạn mức thì nguồn không nhận thêm bài.</span>
+      </div>
+      <div className='flex items-center gap-2'>
+        <Input className='w-28' type='number' min={0} placeholder='MB' value={mb} onChange={(e) => setMb(e.target.value)} />
+        <Button variant='outline' disabled={save.isPending} onClick={() => save.mutate()}>
+          Lưu giới hạn (MB)
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function KeyValueTable({ rows, head }: { rows: [React.ReactNode, React.ReactNode][]; head?: [string, string] }) {
   return (
@@ -281,6 +315,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
           </>
         }
       />
+      {s && <StorageLimit sourceId={s.sourceId} used={s.sizeBytes ?? 0} limit={s.storageLimitBytes ?? null} />}
       {s && <ImportDialog sourceId={s.sourceId} open={importing} onClose={() => setImporting(false)} />}
       {source.error && <p className='text-destructive text-sm'>{source.error.message}</p>}
       {s && (

@@ -6,6 +6,20 @@ export function formatNumber(n?: number | null) {
   return n == null ? '—' : n.toLocaleString('vi-VN');
 }
 
+/** Byte -> chuỗi dễ đọc (B, KB, MB, GB). */
+export function formatBytes(n?: number | null) {
+  if (n == null) return '—';
+  if (n < 1024) return `${n} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toLocaleString('vi-VN', { maximumFractionDigits: v >= 100 ? 0 : 1 })} ${units[i]}`;
+}
+
 export function formatRelative(value?: string | null) {
   if (!value) return '—';
   const s = Math.round((Date.now() - new Date(value).getTime()) / 1000);

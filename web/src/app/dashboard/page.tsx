@@ -12,8 +12,8 @@ import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { api, type Collection, type Paginated, type Source, type Status, type StatusCount } from '@/lib/api';
-import { formatNumber, formatRelative } from '@/lib/format';
+import { api, type Collection, type Paginated, type ServerStats, type Source, type Status, type StatusCount } from '@/lib/api';
+import { formatBytes, formatNumber, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const sum = (list: StatusCount[] | undefined, ...statuses: string[]) =>
@@ -69,6 +69,7 @@ export default function OverviewPage() {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api<Status>('status'), refetchInterval: 15_000 });
   const sources = useQuery({ queryKey: ['sources', 'all'], queryFn: () => api<Paginated<Source>>('sources?limit=100'), select: (r) => r.data });
   const collections = useQuery({ queryKey: ['collections', 'all'], queryFn: () => api<Paginated<Collection>>('collections?limit=100'), select: (r) => r.data });
+  const server = useQuery({ queryKey: ['server'], queryFn: () => api<ServerStats>('server'), refetchInterval: 60_000 });
   const reindex = useMutation({
     mutationFn: () => api<{ queued: number }>('reindex', { method: 'POST' }),
     onSuccess: (r) => toast.success(r.queued ? `Đã đưa ${r.queued} bài vào hàng đợi xử lý lại` : 'Không có bài nào cần xử lý lại'),
@@ -152,6 +153,18 @@ export default function OverviewPage() {
           loading={loading}
         />
         <StatCard icon={Icons.robot} tone='success' label='Chatbot đang bật' value={`${collections.data?.filter((c) => c.chatEnabled).length ?? 0}/${collections.data?.length ?? 0}`} hint='chatbot có chat' loading={collections.isLoading} />
+      </div>
+
+      <div className='grid gap-4 sm:grid-cols-2'>
+        <StatCard icon={Icons.post} label='Cơ sở dữ liệu' value={formatBytes(server.data?.dbBytes)} hint='dung lượng DB thực tế' loading={server.isLoading} />
+        <StatCard
+          icon={Icons.post}
+          tone={server.data && server.data.disk.freeBytes / server.data.disk.totalBytes < 0.1 ? 'danger' : 'success'}
+          label='Ổ đĩa server'
+          value={server.data ? `${formatBytes(server.data.disk.totalBytes - server.data.disk.freeBytes)} / ${formatBytes(server.data.disk.totalBytes)}` : '—'}
+          hint={server.data ? `còn trống ${formatBytes(server.data.disk.freeBytes)}` : undefined}
+          loading={server.isLoading}
+        />
       </div>
 
       <Section title='Dữ liệu theo nguồn' description='Số bài của từng nguồn theo trạng thái xử lý.'>

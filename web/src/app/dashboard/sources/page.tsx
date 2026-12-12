@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api, type Paginated, type Source } from '@/lib/api';
-import { formatDate, formatNumber } from '@/lib/format';
+import { formatBytes, formatDate, formatNumber } from '@/lib/format';
 import { SLUG_PATTERN, slugify } from '@/lib/slug';
 
 export default function SourcesPage() {
@@ -97,6 +97,7 @@ export default function SourcesPage() {
             )
           },
           { id: 'articles', header: 'Số bài', sortKey: 'articles', align: 'right', cell: (s) => formatNumber(s.articleCount) },
+          { id: 'size', header: 'Dung lượng', sortKey: 'size', align: 'right', cell: (s) => (s.storageLimitBytes ? `${formatBytes(s.sizeBytes)} / ${formatBytes(s.storageLimitBytes)}` : formatBytes(s.sizeBytes)) },
           { id: 'status', header: 'Trạng thái', cell: (s) => <StatusBadge status={s.status} /> },
           { id: 'created', header: 'Ngày tạo', sortKey: 'createdAt', cell: (s) => <span className='text-muted-foreground'>{formatDate(s.createdAt)}</span> },
           {

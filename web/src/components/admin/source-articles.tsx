@@ -7,7 +7,7 @@ import { FilterSelect } from '@/components/data-table/filter-select';
 import { Icons } from '@/components/icons';
 import { useListParams } from '@/hooks/use-list-params';
 import { api, type ArticleRow, type Paginated } from '@/lib/api';
-import { formatRelative } from '@/lib/format';
+import { formatBytes, formatRelative } from '@/lib/format';
 import { StatusBadge } from './status-badge';
 
 /** Danh sách bài của một nguồn: tìm kiếm, lọc trạng thái/ngôn ngữ, sắp xếp, phân trang (trên URL). */
@@ -82,6 +82,7 @@ export function SourceArticles({ sourceId }: { sourceId: string }) {
           cell: (a) => <StatusBadge label={a.visibility === 'public' ? 'Công khai' : a.visibility} tone={a.visibility === 'public' ? 'info' : 'neutral'} />
         },
         { id: 'chunks', header: 'Số đoạn', sortKey: 'chunks', align: 'right', cell: (a) => a.chunkCount },
+        { id: 'size', header: 'Dung lượng', sortKey: 'size', align: 'right', cell: (a) => <span className='tabular-nums'>{formatBytes(a.sizeBytes)}</span> },
         { id: 'upd', header: 'Cập nhật', sortKey: 'updatedAt', align: 'right', cell: (a) => <span className='text-muted-foreground'>{formatRelative(a.updatedAt)}</span> }
       ]}
     />

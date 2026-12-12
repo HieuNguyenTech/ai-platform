@@ -4,7 +4,7 @@ import { Pool } from 'pg';
 import { getConfig } from '../../common/config';
 import { sha256 } from '../../common/text';
 import { InjectPool, withTx } from '../../db/db.module';
-import { Source } from '../auth/sources.service';
+import { Source, USAGE_SQL } from '../auth/sources.service';
 import { normalizeItem } from './normalize';
 
 export interface IngestItemResult {
@@ -23,6 +23,19 @@ export class IngestionService {
 
   async ingest(source: Source, sourceType: string, items: any[]): Promise<IngestItemResult[]> {
     const results: IngestItemResult[] = [];
+    // Hết hạn mức lưu trữ: từ chối nhận thêm (sửa/xóa bài để giải phóng vẫn được).
+    const { rows } = await this.pool.query(
+      `SELECT storage_limit_bytes::float8 AS "limit", ${USAGE_SQL} AS used FROM sources WHERE source_id = $1`,
+      [source.source_id],
+    );
+    if (rows[0]?.limit != null && rows[0].used >= rows[0].limit) {
+      return items.map((raw) => ({
+        id: String(raw?.id ?? ''),
+        language: 'vi',
+        status: 'failed' as const,
+        reason: 'Đã hết dung lượng lưu trữ của nguồn này',
+      }));
+    }
     for (const raw of items) {
       const it = normalizeItem(raw);
       const id = String(it?.id ?? '');

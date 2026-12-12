@@ -73,7 +73,7 @@ export class AdminArticlesController {
   async list(@Param('id') sourceId: string, @Query() q: Record<string, unknown>) {
     const p = parseList(
       q,
-      { title: 'a.title', updatedAt: 'a.updated_at', language: 'a.language', status: 'a.status', chunks: '"chunkCount"' },
+      { title: 'a.title', updatedAt: 'a.updated_at', language: 'a.language', status: 'a.status', chunks: '"chunkCount"', size: '"sizeBytes"' },
       'updatedAt.desc',
       'a.id DESC',
     );
@@ -88,6 +88,7 @@ export class AdminArticlesController {
         `SELECT a.id, a.external_id AS "externalId", a.source_type AS "sourceType", a.language, a.title,
                 a.category, a.visibility, a.status, a.source_version AS "sourceVersion",
                 a.updated_at AS "updatedAt", a.metadata->>'url' AS url,
+                octet_length(a.content) AS "sizeBytes",
                 (SELECT count(*)::int FROM article_chunks c WHERE c.article_id=a.id) AS "chunkCount"
            FROM articles a WHERE ${where}
           ORDER BY ${p.orderBy} LIMIT $5 OFFSET $6`,
@@ -95,7 +96,7 @@ export class AdminArticlesController {
       ),
       this.pool.query(`SELECT count(*)::int AS n FROM articles a WHERE ${where}`, params),
     ]);
-    return paginated(rows.rows.map((r) => ({ ...r, id: Number(r.id) })), total.rows[0].n, p);
+    return paginated(rows.rows.map((r) => ({ ...r, id: Number(r.id), sizeBytes: Number(r.sizeBytes) })), total.rows[0].n, p);
   }
 
   @Get('articles/:id')
@@ -103,7 +104,7 @@ export class AdminArticlesController {
     const id = ID(idRaw);
     const { rows } = await this.pool.query(
       `SELECT id, source_id AS "sourceId", source_type AS "sourceType", external_id AS "externalId", language,
-              title, content, summary, author, category, visibility, metadata, status,
+              title, content, octet_length(content) AS "sizeBytes", summary, author, category, visibility, metadata, status,
               source_version AS "sourceVersion", pipeline_version AS "pipelineVersion",
               content_hash = indexed_hash AS "upToDate", published_at AS "publishedAt",
               created_at AS "createdAt", updated_at AS "updatedAt"
@@ -126,6 +127,7 @@ export class AdminArticlesController {
     return {
       ...rows[0],
       id: Number(rows[0].id),
+      sizeBytes: Number(rows[0].sizeBytes),
       chunks: chunks.rows.map(({ emb, ...c }) => ({ ...c, chars: c.content.length, embedding: preview(emb) })),
       lastJob: job.rows[0] ?? null,
     };

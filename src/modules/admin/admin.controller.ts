@@ -1,3 +1,4 @@
+import { statfs } from 'node:fs/promises';
 import { CreateSourceDto, PutCollectionDto } from '../../common/dto';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import {
@@ -127,6 +128,28 @@ export class AdminController {
   async deleteCollection(@Param('slug') slug: string) {
     if (!(await this.collections.remove(slug))) throw new NotFoundException();
     return { success: true };
+  }
+
+  /** Đặt giới hạn dung lượng (byte) của nguồn; null/0 = không giới hạn. */
+  @Put('sources/:id/storage-limit')
+  async setStorageLimit(@Param('id') id: string, @Body() body: { limitBytes?: number | null }) {
+    const v = body?.limitBytes;
+    if (v != null && (typeof v !== 'number' || !Number.isFinite(v) || v < 0)) throw new BadRequestException('limitBytes không hợp lệ');
+    if (!(await this.sources.setStorageLimit(id, v ? Math.floor(v) : null))) throw new NotFoundException();
+    return { ok: true };
+  }
+
+  /** Dung lượng server: DB (thực tế) và ổ đĩa của máy chạy API. */
+  @Get('server')
+  async server() {
+    const [db, st] = await Promise.all([
+      this.pool.query(`SELECT pg_database_size(current_database())::float8 AS db`),
+      statfs(process.platform === 'win32' ? process.cwd() : '/'),
+    ]);
+    return {
+      dbBytes: db.rows[0].db as number,
+      disk: { totalBytes: st.blocks * st.bsize, freeBytes: st.bavail * st.bsize },
+    };
   }
 
   @Get('status')

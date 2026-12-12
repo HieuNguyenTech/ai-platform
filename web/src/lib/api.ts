@@ -24,6 +24,10 @@ export type Source = {
   status: string;
   createdAt: string;
   articleCount?: number;
+  /** Mức chiếm DB thực tế của nguồn (bài + đoạn + vector), byte. */
+  sizeBytes?: number;
+  /** Giới hạn dung lượng (byte); null = không giới hạn. */
+  storageLimitBytes?: number | null;
 };
 
 export type CollectionRules = Partial<
@@ -131,6 +135,8 @@ export type ArticleRow = {
   updatedAt: string;
   url: string | null;
   chunkCount: number;
+  /** Dung lượng nội dung bài (byte, UTF-8). */
+  sizeBytes: number;
 };
 
 export type ArticleChunk = {
@@ -152,6 +158,11 @@ export type ArticleDetail = Omit<ArticleRow, 'url' | 'chunkCount'> & {
   createdAt: string;
   chunks: ArticleChunk[];
   lastJob: { id: string; status: string; attempts: number; errorMessage: string | null; createdAt: string } | null;
+};
+
+export type ServerStats = {
+  dbBytes: number;
+  disk: { totalBytes: number; freeBytes: number };
 };
 
 export type PageMeta = { total: number; page: number; limit: number; totalPages: number };
