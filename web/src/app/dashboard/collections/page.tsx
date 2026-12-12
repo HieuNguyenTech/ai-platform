@@ -117,7 +117,7 @@ function DirectChat({ slug, onClose }: { slug: string | null; onClose: () => voi
       <div className={`fixed bottom-4 z-50 w-[calc(100vw-2rem)] sm:w-[400px] ${w?.position === 'left' ? 'left-4' : 'right-4'}`}>
         <div className='bg-background flex h-[min(640px,85dvh)] flex-col overflow-hidden rounded-2xl shadow-2xl ring-1 ring-border'>
         <div
-          className={`text-primary-foreground relative flex-row items-center gap-3 px-5 py-4 ${color ? '' : 'from-primary to-primary/70 bg-gradient-to-br'}`}
+          className={`text-primary-foreground relative flex shrink-0 flex-row items-center gap-3 px-5 py-4 ${color ? '' : 'from-primary to-primary/70 bg-gradient-to-br'}`}
           style={color ? { backgroundColor: color, color: '#fff' } : undefined}
         >
           {w?.avatarUrl ? (
