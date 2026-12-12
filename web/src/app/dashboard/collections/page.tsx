@@ -103,11 +103,16 @@ function DirectChat({ slug, onClose }: { slug: string | null; onClose: () => voi
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) { reset(); onClose(); } }}>
-      <DialogContent className='flex max-h-[90dvh] flex-col sm:max-w-2xl'>
-        <DialogHeader>
-          <DialogTitle>{settings?.widget.title || 'Chat trực tiếp'}</DialogTitle>
-          <DialogDescription>Kiểm tra câu trả lời của chatbot <span className='font-mono'>{slug}</span> ngay trong trang quản trị.</DialogDescription>
+      <DialogContent className='gap-0 overflow-hidden p-0 sm:max-w-md'>
+        <div className='bg-background flex max-h-[90dvh] flex-col overflow-hidden rounded-xl'>
+        <DialogHeader className='from-primary to-primary/70 text-primary-foreground relative flex-row items-center gap-3 bg-gradient-to-br px-5 py-4'>
+          <div className='bg-primary-foreground/20 flex size-11 shrink-0 items-center justify-center rounded-2xl'><Icons.robot /></div>
+          <div className='min-w-0'>
+            <DialogTitle className='truncate'>{settings?.widget.title || 'Chat trực tiếp'}</DialogTitle>
+            <DialogDescription className='text-primary-foreground/75 truncate'>{settings?.widget.subtitle || 'Trực tuyến · Trả lời ngay'}</DialogDescription>
+          </div>
         </DialogHeader>
+        <div className='flex min-h-0 flex-1 flex-col gap-3 p-3'>
         {!settings ? (
           <div className='py-10 text-center text-sm'>
             {error ? <span className='text-destructive'>{error}</span> : <span className='text-muted-foreground'>Đang tải cấu hình chat…</span>}
@@ -118,19 +123,21 @@ function DirectChat({ slug, onClose }: { slug: string | null; onClose: () => voi
           </div>
         ) : (
           <>
-            <div className='bg-muted/30 min-h-64 flex-1 space-y-3 overflow-y-auto rounded-lg border p-4'>
+            <div className='bg-muted/20 min-h-72 flex-1 space-y-3 overflow-y-auto rounded-lg p-3'>
               {!messages.length && <p className='text-muted-foreground py-16 text-center text-sm'>{settings.widget.greeting || 'Hãy đặt câu hỏi để bắt đầu.'}</p>}
-              {messages.map((m, i) => <div key={i} className={m.role === 'user' ? 'bg-primary text-primary-foreground ml-auto max-w-[85%] rounded-2xl rounded-br-sm px-3.5 py-2 text-sm whitespace-pre-wrap' : 'bg-muted max-w-[85%] rounded-2xl rounded-bl-sm px-3.5 py-2 text-sm whitespace-pre-wrap'}>{m.text}</div>)}
+              {messages.map((m, i) => <div key={i} className={m.role === 'user' ? 'bg-primary text-primary-foreground ml-auto max-w-[82%] rounded-[18px] rounded-br-md px-3.5 py-2.5 text-sm whitespace-pre-wrap shadow-sm' : 'bg-background max-w-[82%] rounded-[18px] rounded-bl-md px-3.5 py-2.5 text-sm whitespace-pre-wrap shadow-sm ring-1 ring-border'}>{m.text}</div>)}
               {loading && <div className='bg-muted text-muted-foreground max-w-fit rounded-2xl px-3.5 py-2 text-sm'>Đang trả lời…</div>}
             </div>
             {error && <p className='text-destructive text-sm'>{error}</p>}
-            <div className='flex items-end gap-2'>
-              <Textarea value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} placeholder={settings.widget.placeholder || 'Nhập câu hỏi…'} rows={2} disabled={loading} />
-              <Button onClick={() => void send()} disabled={loading || !value.trim()}>Gửi</Button>
+            <div className='bg-muted/40 focus-within:ring-primary/30 flex items-end gap-2 rounded-2xl p-1.5 ring-1 ring-border focus-within:ring-2'>
+              <Textarea className='min-h-10 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0' value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} placeholder={settings.widget.placeholder || 'Nhập câu hỏi của bạn…'} rows={1} disabled={loading} />
+              <Button className='size-10 shrink-0 rounded-xl p-0' onClick={() => void send()} disabled={loading || !value.trim()} aria-label='Gửi'>↑</Button>
             </div>
-            <p className='text-muted-foreground text-xs'>Enter để gửi · Shift+Enter để xuống dòng</p>
+            <p className='text-muted-foreground text-center text-[11px]'>Hỗ trợ bởi GST AI · Enter để gửi</p>
           </>
         )}
+        </div>
+        </div>
       </DialogContent>
     </Dialog>
   );
