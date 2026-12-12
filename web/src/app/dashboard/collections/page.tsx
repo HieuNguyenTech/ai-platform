@@ -77,8 +77,8 @@ function DirectChat({ slug, onClose }: { slug: string | null; onClose: () => voi
     setError(null);
   };
 
-  const send = async () => {
-    const message = value.trim();
+  const send = async (text?: string) => {
+    const message = (text ?? value).trim();
     if (!message || !slug || !settings?.publicKey || loading) return;
     setValue('');
     setError(null);
@@ -101,17 +101,37 @@ function DirectChat({ slug, onClose }: { slug: string | null; onClose: () => voi
     }
   };
 
+  const w = settings?.widget;
+  const color = w?.color || undefined;
+  const avatar = w?.avatarUrl ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={w.avatarUrl} alt='' className='size-8 shrink-0 rounded-full object-cover' />
+  ) : (
+    <div className='bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-full'><Icons.robot className='size-4' /></div>
+  );
+  const bubble = 'max-w-[82%] rounded-[18px] px-3.5 py-2.5 text-sm whitespace-pre-wrap shadow-sm';
+  const userStyle = color ? { backgroundColor: color, color: '#fff' } : undefined;
+
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) { reset(); onClose(); } }}>
-      <DialogContent className='gap-0 overflow-hidden p-0 sm:max-w-md'>
-        <div className='bg-background flex max-h-[90dvh] flex-col overflow-hidden rounded-xl'>
-        <DialogHeader className='from-primary to-primary/70 text-primary-foreground relative flex-row items-center gap-3 bg-gradient-to-br px-5 py-4'>
-          <div className='bg-primary-foreground/20 flex size-11 shrink-0 items-center justify-center rounded-2xl'><Icons.robot /></div>
+    open && (
+      <div className={`fixed bottom-4 z-50 w-[calc(100vw-2rem)] sm:w-[400px] ${w?.position === 'left' ? 'left-4' : 'right-4'}`}>
+        <div className='bg-background flex h-[min(640px,85dvh)] flex-col overflow-hidden rounded-2xl shadow-2xl ring-1 ring-border'>
+        <div
+          className={`text-primary-foreground relative flex-row items-center gap-3 px-5 py-4 ${color ? '' : 'from-primary to-primary/70 bg-gradient-to-br'}`}
+          style={color ? { backgroundColor: color, color: '#fff' } : undefined}
+        >
+          {w?.avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={w.avatarUrl} alt='' className='size-11 shrink-0 rounded-2xl bg-white/20 object-cover' />
+          ) : (
+            <div className='flex size-11 shrink-0 items-center justify-center rounded-2xl bg-white/20'><Icons.robot /></div>
+          )}
           <div className='min-w-0'>
-            <DialogTitle className='truncate'>{settings?.widget.title || 'Chat trực tiếp'}</DialogTitle>
-            <DialogDescription className='text-primary-foreground/75 truncate'>{settings?.widget.subtitle || 'Trực tuyến · Trả lời ngay'}</DialogDescription>
+            <div className='truncate font-semibold'>{settings?.widget.title || 'Chat trực tiếp'}</div>
+            <div className='truncate text-sm text-white/75'>{settings?.widget.subtitle || 'Trực tuyến · Trả lời ngay'}</div>
           </div>
-        </DialogHeader>
+          <button type='button' aria-label='Đóng' onClick={() => { reset(); onClose(); }} className='ml-auto flex size-8 shrink-0 items-center justify-center rounded-full bg-white/20 hover:bg-white/30'>✕</button>
+        </div>
         <div className='flex min-h-0 flex-1 flex-col gap-3 p-3'>
         {!settings ? (
           <div className='py-10 text-center text-sm'>
@@ -124,22 +144,39 @@ function DirectChat({ slug, onClose }: { slug: string | null; onClose: () => voi
         ) : (
           <>
             <div className='bg-muted/20 min-h-72 flex-1 space-y-3 overflow-y-auto rounded-lg p-3'>
-              {!messages.length && <p className='text-muted-foreground py-16 text-center text-sm'>{settings.widget.greeting || 'Hãy đặt câu hỏi để bắt đầu.'}</p>}
-              {messages.map((m, i) => <div key={i} className={m.role === 'user' ? 'bg-primary text-primary-foreground ml-auto max-w-[82%] rounded-[18px] rounded-br-md px-3.5 py-2.5 text-sm whitespace-pre-wrap shadow-sm' : 'bg-background max-w-[82%] rounded-[18px] rounded-bl-md px-3.5 py-2.5 text-sm whitespace-pre-wrap shadow-sm ring-1 ring-border'}>{m.text}</div>)}
-              {loading && <div className='bg-muted text-muted-foreground max-w-fit rounded-2xl px-3.5 py-2 text-sm'>Đang trả lời…</div>}
+              <div className='flex items-end gap-2'>
+                {avatar}
+                <div className={`${bubble} bg-background rounded-bl-md ring-1 ring-border`}>{w?.greeting || 'Hãy đặt câu hỏi để bắt đầu.'}</div>
+              </div>
+              {!messages.length && !!w?.suggestions?.length && (
+                <div className='flex flex-wrap gap-2 pl-10'>
+                  {w.suggestions.map((q) => (
+                    <button key={q} type='button' disabled={loading} onClick={() => void send(q)} className='bg-background hover:bg-muted rounded-full px-3 py-1.5 text-xs ring-1 ring-border transition' style={color ? { color, borderColor: color } : undefined}>{q}</button>
+                  ))}
+                </div>
+              )}
+              {messages.map((m, i) => m.role === 'user' ? (
+                <div key={i} className={`${bubble} bg-primary text-primary-foreground ml-auto rounded-br-md`} style={userStyle}>{m.text}</div>
+              ) : (
+                <div key={i} className='flex items-end gap-2'>
+                  {avatar}
+                  <div className={`${bubble} bg-background rounded-bl-md ring-1 ring-border`}>{m.text}</div>
+                </div>
+              ))}
+              {loading && <div className='flex items-end gap-2'>{avatar}<div className='bg-muted text-muted-foreground rounded-2xl px-3.5 py-2 text-sm'>Đang trả lời…</div></div>}
             </div>
             {error && <p className='text-destructive text-sm'>{error}</p>}
             <div className='bg-muted/40 focus-within:ring-primary/30 flex items-end gap-2 rounded-2xl p-1.5 ring-1 ring-border focus-within:ring-2'>
               <Textarea className='min-h-10 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0' value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} placeholder={settings.widget.placeholder || 'Nhập câu hỏi của bạn…'} rows={1} disabled={loading} />
-              <Button className='size-10 shrink-0 rounded-xl p-0' onClick={() => void send()} disabled={loading || !value.trim()} aria-label='Gửi'>↑</Button>
+              <Button className='size-10 shrink-0 rounded-xl p-0' style={userStyle} onClick={() => void send()} disabled={loading || !value.trim()} aria-label='Gửi'>↑</Button>
             </div>
             <p className='text-muted-foreground text-center text-[11px]'>Hỗ trợ bởi GST AI · Enter để gửi</p>
           </>
         )}
         </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    )
   );
 }
 
