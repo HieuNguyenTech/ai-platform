@@ -203,7 +203,7 @@ export function CollectionForm({
                   {allShownPicked ? 'Bỏ chọn' : 'Chọn hết'}
                 </Button>
               </div>
-              <div className='grid max-h-60 gap-0.5 overflow-y-auto p-1'>
+              <div className='grid max-h-72 gap-0.5 overflow-y-auto overscroll-contain p-1'>
                 {sources.isLoading &&
                   Array.from({ length: 3 }, (_, i) => <div key={i} className='bg-muted/60 h-12 animate-pulse rounded-lg' />)}
                 {sources.error && <p className='text-destructive p-3 text-sm'>{sources.error.message}</p>}

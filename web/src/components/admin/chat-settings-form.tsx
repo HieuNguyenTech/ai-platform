@@ -11,7 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { TabsContent } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 import { Textarea } from '@/components/ui/textarea';
 import { api, type ChatSettings, type WidgetConfig } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
@@ -46,6 +47,14 @@ function Section({ title, description, children }: { title: string; description?
 }
 
 /** Ảnh đại diện bot, không có ảnh thì dùng biểu tượng robot như widget. */
+/** Các tab cấu hình chat; trang chi tiết đặt thanh tab, form này chứa phần nội dung. */
+export const CHAT_TABS = [
+  { value: 'connect', label: 'Prompt và kết nối', icon: Icons.plug },
+  { value: 'look', label: 'Giao diện', icon: Icons.media },
+  { value: 'limits', label: 'Giới hạn', icon: Icons.sparkles },
+  { value: 'embed', label: 'Nhúng website', icon: Icons.code }
+] as const;
+
 export function BotAvatar({ src, color, className }: { src?: string; color: string; className?: string }) {
   return (
     <Avatar className={className ?? 'size-10 rounded-xl after:rounded-xl'}>
@@ -80,7 +89,8 @@ function WidgetPreview({ title, subtitle, avatarUrl, color }: { title: string; s
 }
 
 /** Cấu hình chat của chatbot: kết nối Dify và prompt, giao diện widget, giới hạn, mã nhúng. */
-export function ChatSettingsForm({ settings }: { settings: ChatSettings }) {
+export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings; hidden?: boolean }) {
+  const [dirty, setDirty] = useState(false);
   const qc = useQueryClient();
   const confirm = useConfirm();
   const w = settings.widget;
@@ -96,6 +106,7 @@ export function ChatSettingsForm({ settings }: { settings: ChatSettings }) {
     mutationFn: (body: SaveBody) => api<ChatSettings>(path, { method: 'PUT', body }),
     onSuccess: (s) => {
       qc.setQueryData(key, s);
+      setDirty(false);
       toast.success('Đã lưu cấu hình chat');
     },
     onError: (e) => toast.error(e.message)
@@ -144,32 +155,9 @@ export function ChatSettingsForm({ settings }: { settings: ChatSettings }) {
   const shownTitle = title || settings.name;
 
   return (
-    <form onSubmit={submit} className='grid gap-4'>
-      <Tabs defaultValue='connect' className='gap-0'>
-        <div className='border-b pb-3'>
-          <TabsList className='w-full'>
-            <TabsTrigger value='connect'>
-              <Icons.plug />
-              Kết nối
-            </TabsTrigger>
-            <TabsTrigger value='look'>
-              <Icons.media />
-              Giao diện
-            </TabsTrigger>
-            <TabsTrigger value='limits'>
-              <Icons.sparkles />
-              Giới hạn
-            </TabsTrigger>
-            <TabsTrigger value='embed'>
-              <Icons.code />
-              Nhúng website
-            </TabsTrigger>
-          </TabsList>
-        </div>
-
-        <div className='py-5'>
+    <form onSubmit={submit} onInput={() => setDirty(true)} className={cn('grid gap-4', hidden && 'hidden')}>
           {/* keepMounted: ô ở tab đang ẩn vẫn nằm trong form để FormData đọc được */}
-          <TabsContent value='connect' keepMounted className='grid gap-6'>
+          <TabsContent value='connect' keepMounted className='bg-card grid gap-6 rounded-xl border p-5'>
             {!settings.difyConfigured && (
               <Alert variant='destructive'>
                 <Icons.warning />
@@ -181,7 +169,7 @@ export function ChatSettingsForm({ settings }: { settings: ChatSettings }) {
                 <span className='font-medium'>Bật chat</span>
                 <span className='text-muted-foreground text-xs'>Tắt thì widget và API chat trả lỗi, dữ liệu vẫn giữ.</span>
               </span>
-              <Switch checked={enabled} onCheckedChange={setEnabled} />
+              <Switch checked={enabled} onCheckedChange={(v) => { setEnabled(v); setDirty(true); }} />
             </Label>
             <Section title='App Dify' description='Platform gọi Dify phía sau, người dùng không thấy khóa này.'>
               <FormField
@@ -233,12 +221,12 @@ export function ChatSettingsForm({ settings }: { settings: ChatSettings }) {
             </Section>
           </TabsContent>
 
-          <TabsContent value='look' keepMounted className='grid gap-6'>
+          <TabsContent value='look' keepMounted className='bg-card grid gap-6 rounded-xl border p-5'>
             <WidgetPreview title={shownTitle} subtitle={subtitle || DEFAULT_SUBTITLE} avatarUrl={avatarUrl} color={color} />
 
             <Section title='Nhận diện bot'>
               <FormField label='Ảnh đại diện' optional>
-                <AvatarUpload value={avatarUrl} onChange={setAvatarUrl} />
+                <AvatarUpload value={avatarUrl} onChange={(v) => { setAvatarUrl(v); setDirty(true); }} />
               </FormField>
               <div className='grid gap-4 sm:grid-cols-2'>
                 <FormField label='Tên bot' htmlFor='title' hint='Hiện ở đầu khung chat và trên mỗi tin nhắn của bot.'>
@@ -286,7 +274,7 @@ export function ChatSettingsForm({ settings }: { settings: ChatSettings }) {
             </Section>
           </TabsContent>
 
-          <TabsContent value='limits' keepMounted className='grid gap-6'>
+          <TabsContent value='limits' keepMounted className='bg-card grid gap-6 rounded-xl border p-5'>
             <Section title='Dung lượng dữ liệu' description='Tính theo mức chiếm DB thực tế (bài, đoạn, vector) của các bài chatbot này đọc. Hết hạn mức thì các nguồn liên quan không nhận thêm bài.'>
               <p className='text-sm'>
                 Đang dùng <span className='font-semibold'>{formatBytes(settings.usedBytes ?? 0)}</span>
@@ -308,7 +296,7 @@ export function ChatSettingsForm({ settings }: { settings: ChatSettings }) {
             </Section>
           </TabsContent>
 
-          <TabsContent value='embed' keepMounted className='grid gap-6'>
+          <TabsContent value='embed' keepMounted className='bg-card grid gap-6 rounded-xl border p-5'>
             {settings.embedSnippet ? (
               <>
                 <CopyField
@@ -353,11 +341,13 @@ export function ChatSettingsForm({ settings }: { settings: ChatSettings }) {
               </div>
             )}
           </TabsContent>
-        </div>
-      </Tabs>
 
-      <div className='flex justify-end border-t pt-4'>
-        <Button type='submit' disabled={save.isPending}>
+      {/* Thanh lưu dính đáy màn hình để không phải cuộn xuống tìm nút */}
+      <div className='bg-background/95 sticky bottom-0 z-10 -mx-1 flex items-center justify-between gap-3 border-t px-1 py-3 backdrop-blur'>
+        <span className={cn('text-xs', dirty ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
+          {dirty ? 'Có thay đổi chưa lưu' : 'Mọi thay đổi đã được lưu'}
+        </span>
+        <Button type='submit' disabled={save.isPending || !dirty}>
           {save.isPending && <Icons.spinner className='animate-spin' />}
           Lưu thay đổi
         </Button>

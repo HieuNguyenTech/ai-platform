@@ -10,9 +10,10 @@ import { IngestionModule } from './modules/ingestion/ingestion.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { MediaModule } from './modules/media/media.module';
 import { McpModule } from './modules/mcp/mcp.module';
+import { TrainingModule } from './modules/training/training.module';
 import { SearchModule } from './modules/search/search.module';
 
 @Module({
-  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule, ChatModule, MediaModule],
+  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule, ChatModule, MediaModule, TrainingModule],
 })
 export class AppModule {}

@@ -5,26 +5,80 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { use, useState } from 'react';
 import { toast } from 'sonner';
-import { BotAvatar, ChatSettingsForm, DEFAULT_COLOR } from '@/components/admin/chat-settings-form';
+import { BotAvatar, CHAT_TABS, ChatSettingsForm, DEFAULT_COLOR } from '@/components/admin/chat-settings-form';
 import { CollectionForm } from '@/components/admin/collection-form';
 import { useConfirm } from '@/components/admin/confirm';
 import { DirectChatPanel } from '@/components/admin/direct-chat';
 import { PageHeader } from '@/components/admin/page-header';
 import { SecretDialog } from '@/components/admin/secret-dialog';
-import { Section } from '@/components/admin/section';
 import { StatCard } from '@/components/admin/stat-card';
+import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type ChatSettings, type Collection } from '@/lib/api';
 import { formatBytes, formatNumber, formatRelative } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
-/** Trang chi tiết chatbot: thông tin, dữ liệu được đọc, cấu hình chat; bên phải luôn có khung chat thử. */
+const CHAT_TAB_VALUES: string[] = CHAT_TABS.map((t) => t.value);
+
+type Step = { ok: boolean; title: string; hint: string; tab: string; optional?: boolean };
+
+/** Danh sách việc cần làm để chatbot chạy được, bấm để nhảy tới đúng tab. */
+function Readiness({ steps, onGo }: { steps: Step[]; onGo: (tab: string) => void }) {
+  const done = steps.filter((s) => s.ok).length;
+  return (
+    <div className='bg-card rounded-xl border'>
+      <div className='flex items-center justify-between gap-3 border-b px-5 py-3'>
+        <div>
+          <h3 className='text-sm font-semibold'>Mức sẵn sàng</h3>
+          <p className='text-muted-foreground text-xs'>
+            {done === steps.length ? 'Chatbot đã sẵn sàng hoạt động.' : `Hoàn thành ${done}/${steps.length} bước để chatbot trả lời được.`}
+          </p>
+        </div>
+        <StatusBadge label={`${done}/${steps.length}`} tone={done === steps.length ? 'success' : 'warning'} />
+      </div>
+      <ul className='divide-y'>
+        {steps.map((s) => (
+          <li key={s.title} className='flex items-center gap-3 px-5 py-3'>
+            <span
+              className={cn(
+                'flex size-6 shrink-0 items-center justify-center rounded-full',
+                s.ok ? 'bg-emerald-500 text-white' : 'bg-muted text-muted-foreground'
+              )}
+            >
+              {s.ok ? <Icons.check className='size-3.5' /> : <Icons.warning className='size-3.5' />}
+            </span>
+            <span className='grid min-w-0 flex-1'>
+              <span className={cn('text-sm font-medium', s.ok && 'text-muted-foreground')}>
+                {s.title}
+                {s.optional && <span className='text-muted-foreground ml-1.5 text-xs font-normal'>(khuyến nghị)</span>}
+              </span>
+              <span className='text-muted-foreground truncate text-xs'>{s.hint}</span>
+            </span>
+            {!s.ok && (
+              <Button size='sm' variant='outline' onClick={() => onGo(s.tab)}>
+                Thiết lập
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Trang chi tiết chatbot. Cả trang chỉ có MỘT thanh cuộn (của trang): nội dung bên trái chia thành các tab ngắn,
+ * khung chat bên phải dính theo viewport, nút lưu dính đáy màn hình.
+ */
 export default function CollectionPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
   const router = useRouter();
   const qc = useQueryClient();
   const confirm = useConfirm();
+  const [tab, setTab] = useState('overview');
   const [secret, setSecret] = useState<string | null>(null);
 
   const bot = useQuery({ queryKey: ['collection', slug], queryFn: () => api<Collection>(`collections/${encodeURIComponent(slug)}`) });
@@ -49,17 +103,34 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
 
   if (bot.error) return <p className='text-destructive text-sm'>{bot.error.message}</p>;
 
+  const steps: Step[] = [
+    { ok: (c?.matchingArticles ?? 0) > 0, title: 'Có dữ liệu để đọc', hint: `${formatNumber(c?.matchingArticles ?? 0)} bài đang khớp các nguồn đã chọn`, tab: 'data' },
+    { ok: !!s?.hasDifyKey, title: 'Kết nối app Dify', hint: 'Nhập khóa API của app Dify', tab: 'connect' },
+    { ok: !!s?.chatEnabled, title: 'Bật chat', hint: 'Bật chat sau khi đã nhập khóa Dify', tab: 'connect' },
+    { ok: !!s?.systemPrompt, title: 'Soạn prompt hệ thống', hint: 'Danh tính và cách trả lời của chatbot', tab: 'connect', optional: true },
+    { ok: !!s?.allowedOrigins.length, title: 'Khai báo website được nhúng', hint: 'Chỉ cần khi nhúng widget lên website', tab: 'connect', optional: true }
+  ];
+
   return (
     <>
       <PageHeader
         icon={Icons.robot}
-        title={c ? c.name : <Skeleton className='h-7 w-56' />}
+        title={
+          c ? (
+            <span className='flex flex-wrap items-center gap-2'>
+              {c.name}
+              <StatusBadge status={s?.chatEnabled ? 'enabled' : 'disabled'} />
+            </span>
+          ) : (
+            <Skeleton className='h-7 w-56' />
+          )
+        }
         description={c && <span className='font-mono'>{c.slug}</span>}
         actions={
           <>
             <Button variant='outline' nativeButton={false} render={<Link href='/dashboard/collections' />}>
               <Icons.chevronLeft />
-              Danh sách chatbot
+              Danh sách
             </Button>
             {c && (
               <>
@@ -104,29 +175,63 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
         }
       />
 
-      <div className='grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_420px]'>
-        <div className='grid min-w-0 gap-6'>
-          <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
-            <StatCard icon={Icons.post} label='Số bài đang đọc' value={formatNumber(c?.matchingArticles)} loading={bot.isLoading} />
-            <StatCard
-              icon={Icons.messages}
-              tone={s?.chatEnabled ? 'success' : 'neutral'}
-              label='Chat'
-              value={s ? (s.chatEnabled ? 'Đang bật' : 'Đang tắt') : '—'}
-              hint={s?.hasDifyKey ? 'đã có khóa Dify' : 'chưa có khóa Dify'}
-              loading={chat.isLoading}
-            />
-            <StatCard
-              icon={Icons.post}
-              label='Dung lượng'
-              value={formatBytes(s?.usedBytes)}
-              hint={s?.limits.storageBytes ? `giới hạn ${formatBytes(s.limits.storageBytes)}` : 'không giới hạn'}
-              loading={chat.isLoading}
-            />
-            <StatCard icon={Icons.clock} label='Cập nhật' value={c ? formatRelative(c.updatedAt) : '—'} loading={bot.isLoading} />
+      <div className='grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]'>
+        <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className='min-w-0 gap-5'>
+          <div className='-mx-1 overflow-x-auto px-1'>
+            <TabsList variant='line' className='w-max border-b'>
+              <TabsTrigger value='overview'>
+                <Icons.dashboard />
+                Tổng quan
+              </TabsTrigger>
+              <TabsTrigger value='data'>
+                <Icons.post />
+                Dữ liệu
+              </TabsTrigger>
+              {CHAT_TABS.map((t) => (
+                <TabsTrigger key={t.value} value={t.value}>
+                  <t.icon />
+                  {t.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
           </div>
 
-          <Section title='Dữ liệu chatbot được đọc' description='Tên và các nguồn dữ liệu chatbot được tìm kiếm.'>
+          <TabsContent value='overview' className='grid gap-5'>
+            <div className='grid gap-4 sm:grid-cols-2'>
+              <StatCard icon={Icons.post} label='Số bài đang đọc' value={formatNumber(c?.matchingArticles)} loading={bot.isLoading} />
+              <StatCard
+                icon={Icons.post}
+                label='Dung lượng'
+                value={formatBytes(s?.usedBytes)}
+                hint={s?.limits.storageBytes ? `giới hạn ${formatBytes(s.limits.storageBytes)}` : 'không giới hạn'}
+                loading={chat.isLoading}
+              />
+              <StatCard
+                icon={Icons.messages}
+                tone={s?.chatEnabled ? 'success' : 'neutral'}
+                label='Chat'
+                value={s ? (s.chatEnabled ? 'Đang bật' : 'Đang tắt') : '—'}
+                hint={s?.hasDifyKey ? 'đã có khóa Dify' : 'chưa có khóa Dify'}
+                loading={chat.isLoading}
+              />
+              <StatCard icon={Icons.clock} label='Cập nhật' value={c ? formatRelative(c.updatedAt) : '—'} loading={bot.isLoading} />
+            </div>
+            {c && s ? <Readiness steps={steps} onGo={setTab} /> : <Skeleton className='h-56 w-full rounded-xl' />}
+            {s && (
+              <div className='bg-card flex items-center gap-3 rounded-xl border p-4'>
+                <BotAvatar src={s.widget.avatarUrl} color={s.widget.color ?? DEFAULT_COLOR} className='size-10 rounded-xl after:rounded-xl' />
+                <div className='grid min-w-0'>
+                  <span className='truncate text-sm font-medium'>{s.widget.title || s.name}</span>
+                  <span className='text-muted-foreground truncate text-xs'>{s.widget.greeting || 'Chưa đặt lời chào'}</span>
+                </div>
+                <Button size='sm' variant='outline' className='ml-auto' onClick={() => setTab('look')}>
+                  Sửa giao diện
+                </Button>
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value='data' className='bg-card rounded-xl border p-5'>
             {c ? (
               <CollectionForm
                 key={`${c.slug}-${c.updatedAt}`}
@@ -141,23 +246,18 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
             ) : (
               <Skeleton className='h-48 w-full' />
             )}
-          </Section>
+          </TabsContent>
 
-          <Section
-            title={
-              <span className='flex items-center gap-2'>
-                {s && <BotAvatar src={s.widget.avatarUrl} color={s.widget.color ?? DEFAULT_COLOR} className='size-7 rounded-lg after:rounded-lg' />}
-                Chat và nhúng website
-              </span>
-            }
-            description='Kết nối Dify, prompt, giao diện widget, giới hạn sử dụng và mã nhúng. Lưu xong, khung chat bên cạnh cập nhật theo.'
-          >
-            {chat.error && <p className='text-destructive text-sm'>{chat.error.message}</p>}
-            {s ? <ChatSettingsForm key={s.slug} settings={s} /> : <Skeleton className='h-64 w-full' />}
-          </Section>
-        </div>
+          {chat.error && <p className='text-destructive text-sm'>{chat.error.message}</p>}
+          {s ? (
+            <ChatSettingsForm key={s.slug} settings={s} hidden={!CHAT_TAB_VALUES.includes(tab)} />
+          ) : (
+            CHAT_TAB_VALUES.includes(tab) && <Skeleton className='h-64 w-full' />
+          )}
+        </Tabs>
 
-        <div className='xl:sticky xl:top-20 xl:h-[calc(100dvh-7rem)]'>
+        {/* Dính theo viewport: top = chiều cao header + khoảng hở, cao đúng phần còn lại nên không tạo thêm thanh cuộn của trang */}
+        <div className='h-[600px] xl:sticky xl:top-[calc(var(--header-height)+0.75rem)] xl:h-[calc(100dvh-var(--header-height)-1.5rem)]'>
           <DirectChatPanel slug={slug} settings={s} />
         </div>
       </div>

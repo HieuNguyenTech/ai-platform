@@ -62,7 +62,7 @@ export function DirectChatPanel({ slug, settings }: { slug: string; settings?: C
   const bubble = 'max-w-[82%] rounded-[18px] px-3.5 py-2.5 text-sm whitespace-pre-wrap shadow-sm';
 
   return (
-    <div className='bg-background ring-border flex h-full min-h-[480px] flex-col overflow-hidden rounded-2xl shadow-lg ring-1'>
+    <div className='bg-background ring-border flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl shadow-lg ring-1'>
       <div className='flex shrink-0 items-center gap-3 px-4 py-3 text-white' style={{ background: color }}>
         {w?.avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -100,7 +100,7 @@ export function DirectChatPanel({ slug, settings }: { slug: string; settings?: C
         </div>
       ) : (
         <>
-          <div className='bg-muted/20 min-h-0 flex-1 space-y-3 overflow-y-auto p-3'>
+          <div className='bg-muted/20 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3'>
             <div className='flex items-end gap-2'>
               {avatar}
               <div className={`${bubble} bg-background rounded-bl-md ring-1 ring-border`}>{w?.greeting || 'Hãy đặt câu hỏi để bắt đầu.'}</div>
