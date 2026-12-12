@@ -36,8 +36,23 @@ export interface ChatArgs {
 const UNANSWERED_BELOW = 0.5;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Đọc luồng SSE, trả từng object JSON trong các dòng `data:`. */
-async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<any> {
+/** Lấy object JSON từ các dòng `data:` của một khối SSE; null nếu không có hoặc không phải JSON. */
+function parseSseBlock(block: string): any | null {
+  const data = block
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith('data:'))
+    .map((l) => l.slice(5).trimStart())
+    .join('\n');
+  if (!data) return null;
+  try {
+    return JSON.parse(data);
+  } catch {
+    return null; // bỏ qua dòng không phải JSON
+  }
+}
+
+/** Đọc luồng SSE, trả từng object JSON trong các dòng `data:`. Khối cuối không có dòng trống kết thúc vẫn được xử lý. */
+export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<any> {
   const decoder = new TextDecoder();
   let buf = '';
   for await (const chunk of body as any as AsyncIterable<Uint8Array>) {
@@ -46,19 +61,22 @@ async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<any> {
     while ((i = buf.search(/\r?\n\r?\n/)) >= 0) {
       const block = buf.slice(0, i);
       buf = buf.slice(i).replace(/^\r?\n\r?\n/, '');
-      const data = block
-        .split(/\r?\n/)
-        .filter((l) => l.startsWith('data:'))
-        .map((l) => l.slice(5).trimStart())
-        .join('\n');
-      if (!data) continue;
-      try {
-        yield JSON.parse(data);
-      } catch {
-        /* bỏ qua dòng không phải JSON */
-      }
+      const ev = parseSseBlock(block);
+      if (ev) yield ev;
     }
   }
+  buf += decoder.decode();
+  const last = parseSseBlock(buf);
+  if (last) yield last;
+}
+
+/** Trạng thái của một lượt trả lời, dùng chung giữa các lần gọi Dify (kể cả lần thử lại). */
+interface Turn {
+  answer: string;
+  usage?: Usage;
+  difyConversationId: string | null;
+  /** Đã nhận message_end của Dify = câu trả lời đầy đủ. */
+  ended: boolean;
 }
 
 class DifyError extends Error {
@@ -87,52 +105,67 @@ export class ChatService {
     );
     yield { type: 'start', conversationId: conv.id, messageId };
 
-    let answer = '';
-    let usage: Usage | undefined;
-    let difyConversationId = conv.difyConversationId;
+    const turn: Turn = { answer: '', difyConversationId: conv.difyConversationId, ended: false };
     try {
-      let res = await this.callDify(args, difyConversationId, signal);
-      // Hội thoại phía Dify đã bị xóa: bắt đầu hội thoại mới thay vì báo lỗi.
-      if (res.status === 404 && difyConversationId) {
-        difyConversationId = null;
-        res = await this.callDify(args, null, signal);
-      }
-      if (!res.ok || !res.body) throw new DifyError(await this.errorText(res), res.status);
-      for await (const ev of readSse(res.body)) {
-        if (ev.conversation_id) difyConversationId = ev.conversation_id;
-        if (ev.event === 'message' || ev.event === 'agent_message') {
-          if (ev.answer) {
-            answer += ev.answer;
-            yield { type: 'delta', text: ev.answer };
-          }
-        } else if (ev.event === 'message_replace') {
-          answer = ev.answer ?? '';
-          yield { type: 'replace', text: answer };
-        } else if (ev.event === 'message_end') {
-          const u = ev.metadata?.usage;
-          if (u) usage = { promptTokens: u.prompt_tokens, completionTokens: u.completion_tokens, totalTokens: u.total_tokens };
-        } else if (ev.event === 'error') {
-          throw new DifyError(ev.message ?? 'Dify error', ev.status ?? 500);
+      // Dify đôi khi đóng luồng giữa chừng mà không báo lỗi (thiếu message_end): thử lại một lần, thay bằng câu trả lời mới.
+      for (let attempt = 0; attempt < 2 && !turn.ended; attempt++) {
+        if (attempt > 0) {
+          this.log.warn(`chat ${args.slug}: Dify ngắt luồng sau ${turn.answer.length} ký tự, thử lại`);
+          turn.answer = '';
+          yield { type: 'replace', text: '' };
         }
+        yield* this.difyStream(args, turn, signal);
+      }
+      if (!turn.ended) {
+        throw new DifyError(`Dify ngắt luồng trả lời giữa chừng (không nhận được message_end, đã nhận ${turn.answer.length} ký tự)`, 502);
       }
       await this.pool.query(
         `UPDATE chat_messages SET answer=$2, status='done', prompt_tokens=$3, completion_tokens=$4, total_tokens=$5, latency_ms=$6 WHERE id=$1`,
-        [messageId, answer, usage?.promptTokens ?? null, usage?.completionTokens ?? null, usage?.totalTokens ?? null, Date.now() - started],
+        [messageId, turn.answer, turn.usage?.promptTokens ?? null, turn.usage?.completionTokens ?? null, turn.usage?.totalTokens ?? null, Date.now() - started],
       );
       await this.pool.query(`UPDATE chat_conversations SET dify_conversation_id=$2, updated_at=NOW() WHERE id=$1`, [
         conv.id,
-        difyConversationId,
+        turn.difyConversationId,
       ]);
-      yield { type: 'done', conversationId: conv.id, messageId, usage };
+      yield { type: 'done', conversationId: conv.id, messageId, usage: turn.usage };
     } catch (e: any) {
       const aborted = signal.aborted;
       const detail = aborted ? 'client disconnected' : String(e?.message ?? e);
       this.log.warn(`chat ${args.slug} failed: ${detail}`);
       await this.pool.query(
         `UPDATE chat_messages SET answer=$2, status='error', error_message=$3, latency_ms=$4 WHERE id=$1`,
-        [messageId, answer, detail.slice(0, 2000), Date.now() - started],
+        [messageId, turn.answer, detail.slice(0, 2000), Date.now() - started],
       );
       if (!aborted) yield { type: 'error', message: 'Chatbot đang bận, vui lòng thử lại sau.' };
+    }
+  }
+
+  /** Một lần gọi Dify và phát lại các sự kiện; cập nhật `turn`. Đặt turn.ended khi nhận message_end. */
+  private async *difyStream(args: ChatArgs, turn: Turn, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+    let res = await this.callDify(args, turn.difyConversationId, signal);
+    // Hội thoại phía Dify đã bị xóa: bắt đầu hội thoại mới thay vì báo lỗi.
+    if (res.status === 404 && turn.difyConversationId) {
+      turn.difyConversationId = null;
+      res = await this.callDify(args, null, signal);
+    }
+    if (!res.ok || !res.body) throw new DifyError(await this.errorText(res), res.status);
+    for await (const ev of readSse(res.body)) {
+      if (ev.conversation_id) turn.difyConversationId = ev.conversation_id;
+      if (ev.event === 'message' || ev.event === 'agent_message') {
+        if (ev.answer) {
+          turn.answer += ev.answer;
+          yield { type: 'delta', text: ev.answer };
+        }
+      } else if (ev.event === 'message_replace') {
+        turn.answer = ev.answer ?? '';
+        yield { type: 'replace', text: turn.answer };
+      } else if (ev.event === 'message_end') {
+        const u = ev.metadata?.usage;
+        if (u) turn.usage = { promptTokens: u.prompt_tokens, completionTokens: u.completion_tokens, totalTokens: u.total_tokens };
+        turn.ended = true;
+      } else if (ev.event === 'error') {
+        throw new DifyError(ev.message ?? 'Dify error', ev.status ?? 500);
+      }
     }
   }
 
