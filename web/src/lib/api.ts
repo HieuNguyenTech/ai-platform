@@ -94,7 +94,13 @@ export type ChatSettings = {
   widget: WidgetConfig;
   embedSnippet: string | null;
   difyConfigured: boolean;
+  /** null = không giới hạn */
+  limits: { storageBytes: number | null; dailyMessages: number | null; monthlyTokens: number | null };
+  /** Dung lượng các bài chatbot đang đọc (byte). */
+  usedBytes?: number;
 };
+
+export type UnansweredQuestion = { query: string; slug: string; count: number; bestSimilarity: number | null; lastAt: string };
 
 export type ChatMessage = {
   id: string;
@@ -106,6 +112,8 @@ export type ChatMessage = {
   errorMessage: string | null;
   totalTokens: number | null;
   latencyMs: number | null;
+  /** 1 hữu ích, -1 không hữu ích, null chưa chấm */
+  feedback: number | null;
   createdAt: string;
   channel: 'widget' | 'api';
   origin: string | null;
@@ -118,6 +126,8 @@ export type ChatStats = {
   errors: number;
   totalTokens: number;
   conversations: number;
+  helpful: number;
+  unhelpful: number;
 };
 
 export { formatDate } from './format';
@@ -163,7 +173,14 @@ export type ArticleDetail = Omit<ArticleRow, 'url' | 'chunkCount'> & {
 export type ServerStats = {
   dbBytes: number;
   disk: { totalBytes: number; freeBytes: number };
+  queue: { pending: number; oldestSec: number };
 };
+
+export type Role = 'admin' | 'editor' | 'viewer';
+export const ROLE_LABEL: Record<Role, string> = { admin: 'Quản trị viên', editor: 'Biên tập viên', viewer: 'Chỉ xem' };
+export type Me = { id: string | null; username: string; name: string; role: Role };
+export type UserRow = { id: string; username: string; name: string; role: Role; active: boolean; createdAt: string; lastLoginAt: string | null };
+export type AuditRow = { id: string; username: string; action: string; target: string; status: number | null; ip: string | null; createdAt: string };
 
 export type PageMeta = { total: number; page: number; limit: number; totalPages: number };
 /** Dạng trả về của mọi API danh sách. */

@@ -2,6 +2,8 @@ import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } fro
 import { Pool } from 'pg';
 import { getConfig } from '../../common/config';
 import { InjectPool, toVector, withTx } from '../../db/db.module';
+import { invalidateContent } from '../../common/cache';
+import { sha256 } from '../../common/text';
 import { chunkHtml } from './chunker';
 import { EmbedderService } from './embedder.service';
 
@@ -31,14 +33,18 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
   }
 
   private async tick() {
+    const cfg = getConfig();
     if (this.running || this.stopped) return;
     this.running = true;
     try {
       await this.recoverStale();
-      // xử lý liên tục đến khi hết job
-      while (!this.stopped && (await this.runOne())) {
-        /* next */
-      }
+      // Chạy song song WORKER_CONCURRENCY luồng; mỗi luồng lấy job riêng (SKIP LOCKED) đến khi hết job.
+      const lane = async () => {
+        while (!this.stopped && (await this.runOne())) {
+          /* next */
+        }
+      };
+      await Promise.all(Array.from({ length: cfg.workerConcurrency }, lane));
     } catch (e) {
       this.log.error(`tick failed: ${(e as Error).message}`);
     } finally {
@@ -97,27 +103,53 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     if (!chunks.length && a.summary) chunks.push({ heading: null, content: a.summary });
     if (!chunks.length) throw new Error('Article has no indexable content');
 
-    // Embed NGOÀI transaction; chunk cũ vẫn phục vụ tìm kiếm cho đến lúc swap.
-    const vectors = await this.embedder.embed(
-      chunks.map((c) => [a.title, c.heading, c.content].filter(Boolean).join('\n')),
+    // Chunk không đổi (cùng nội dung, model, phiên bản pipeline) thì dùng lại vector cũ, chỉ embed phần mới.
+    const texts = chunks.map((c) => [a.title, c.heading, c.content].filter(Boolean).join('\n'));
+    const salt = `${cfg.pipelineVersion}|${cfg.embeddingModel}`;
+    const hashes = texts.map((t) => sha256(`${salt}\n${t}`));
+    const reuse = new Map<string, string>(
+      (
+        await this.pool.query(
+          `SELECT embed_hash, embedding::text AS emb FROM article_chunks WHERE article_id=$1 AND embed_hash IS NOT NULL`,
+          [articleId],
+        )
+      ).rows.map((r) => [r.embed_hash, r.emb]),
     );
+    const todo = [...new Set(hashes.filter((h) => !reuse.has(h)))];
+    if (todo.length) {
+      const textOf = new Map(hashes.map((h, i) => [h, texts[i]]));
+      // Embed NGOÀI transaction; chunk cũ vẫn phục vụ tìm kiếm cho đến lúc swap.
+      const fresh = await this.embedder.embed(todo.map((h) => textOf.get(h)!));
+      todo.forEach((h, i) => reuse.set(h, toVector(fresh[i])));
+    }
 
     await withTx(this.pool, async (c) => {
       // Khóa dòng bài để không đè lên lệnh xóa hoặc version mới hơn vừa tới.
       const cur = (await c.query(`SELECT content_hash, status FROM articles WHERE id=$1 FOR UPDATE`, [articleId])).rows[0];
       if (!cur || cur.status === 'deleted' || cur.content_hash !== a.content_hash) return; // đã có job mới hơn lo
       await c.query(`DELETE FROM article_chunks WHERE article_id=$1`, [articleId]);
-      for (let i = 0; i < chunks.length; i++) {
-        await c.query(
-          `INSERT INTO article_chunks (article_id, chunk_index, heading, content, embedding)
-           VALUES ($1,$2,$3,$4,$5::vector)`,
-          [articleId, i, chunks[i].heading, chunks[i].content, toVector(vectors[i])],
-        );
-      }
+      // Một câu INSERT cho cả bài thay vì mỗi chunk một câu.
       await c.query(
-        `UPDATE articles SET status='indexed', indexed_hash=content_hash, pipeline_version=$2 WHERE id=$1`,
+        `INSERT INTO article_chunks (article_id, chunk_index, heading, content, embedding, embed_hash)
+         SELECT $1, t.i, t.h, t.c, t.e::vector, t.eh
+           FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::text[]) AS t(i, h, c, e, eh)`,
+        [
+          articleId,
+          chunks.map((_, i) => i),
+          chunks.map((x) => x.heading),
+          chunks.map((x) => x.content),
+          hashes.map((h) => reuse.get(h)!),
+          hashes,
+        ],
+      );
+      await c.query(
+        `UPDATE articles SET status='indexed', indexed_hash=content_hash, pipeline_version=$2,
+                stored_bytes = (SELECT pg_column_size(a.*) FROM articles a WHERE a.id=$1)
+                             + COALESCE((SELECT sum(pg_column_size(k.*)) FROM article_chunks k WHERE k.article_id=$1), 0)
+          WHERE id=$1`,
         [articleId, cfg.pipelineVersion],
       );
     });
+    invalidateContent();
   }
 }

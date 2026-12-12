@@ -16,10 +16,14 @@ import {
   SidebarRail
 } from '@/components/ui/sidebar';
 import { logout } from '@/app/login/actions';
+import { useMe } from '@/hooks/use-me';
+import { ROLE_LABEL } from '@/lib/api';
 import { activeNav, NAV_GROUPS } from './nav';
 
 export function AppSidebar() {
   const active = activeNav(usePathname());
+  const me = useMe().data;
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.adminOnly || me?.role === 'admin') })).filter((g) => g.items.length);
   return (
     <Sidebar collapsible='icon' variant='inset'>
       <SidebarHeader>
@@ -38,7 +42,7 @@ export function AppSidebar() {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {NAV_GROUPS.map((group) => (
+        {groups.map((group) => (
           <SidebarGroup key={group.label || 'main'}>
             {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
             <SidebarMenu>
@@ -55,6 +59,12 @@ export function AppSidebar() {
         ))}
       </SidebarContent>
       <SidebarFooter>
+        {me && (
+          <div className='text-muted-foreground px-2 text-xs group-data-[collapsible=icon]:hidden'>
+            <span className='text-foreground block truncate font-medium'>{me.name}</span>
+            {ROLE_LABEL[me.role]}
+          </div>
+        )}
         <form action={logout}>
           <SidebarMenu>
             <SidebarMenuItem>

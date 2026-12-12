@@ -31,6 +31,12 @@ services:
       # Network chung với Dify: Dify gọi platform qua http://gst-ai-app:3100, platform gọi Dify qua http://dify-nginx/v1
       gst-net:
         aliases: [gst-ai-app]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     ports:
       - "3100:3100"
     depends_on:

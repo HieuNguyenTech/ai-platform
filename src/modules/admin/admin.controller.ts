@@ -142,12 +142,17 @@ export class AdminController {
   /** Dung lượng server: DB (thực tế) và ổ đĩa của máy chạy API. */
   @Get('server')
   async server() {
-    const [db, st] = await Promise.all([
+    const [db, q, st] = await Promise.all([
       this.pool.query(`SELECT pg_database_size(current_database())::float8 AS db`),
+      this.pool.query(
+        `SELECT count(*)::int AS pending, COALESCE(EXTRACT(EPOCH FROM NOW() - min(created_at)), 0)::int AS "oldestSec"
+           FROM ingestion_jobs WHERE status IN ('pending','processing')`,
+      ),
       statfs(process.platform === 'win32' ? process.cwd() : '/'),
     ]);
     return {
       dbBytes: db.rows[0].db as number,
+      queue: q.rows[0] as { pending: number; oldestSec: number },
       disk: { totalBytes: st.blocks * st.bsize, freeBytes: st.bavail * st.bsize },
     };
   }

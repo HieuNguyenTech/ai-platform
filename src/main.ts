@@ -15,7 +15,7 @@ async function bootstrap() {
   const { AppModule } = await import('./app.module');
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter({ bodyLimit: cfg.maxBodyMb * 1024 * 1024 }),
+    new FastifyAdapter({ bodyLimit: cfg.maxBodyMb * 1024 * 1024, trustProxy: cfg.trustProxy as any }),
     { rawBody: true }, // HMAC cần body gốc
   );
   app.enableShutdownHooks();

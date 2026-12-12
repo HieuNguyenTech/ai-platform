@@ -1,6 +1,8 @@
 import { Icons } from '@/components/icons';
 
-export const NAV_GROUPS = [
+export type NavItem = { title: string; url: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean };
+
+export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: '',
     items: [{ title: 'Tổng quan', url: '/dashboard', icon: Icons.dashboard }]
@@ -16,7 +18,16 @@ export const NAV_GROUPS = [
     label: 'Chatbot',
     items: [
       { title: 'Chatbot', url: '/dashboard/collections', icon: Icons.robot },
-      { title: 'Hội thoại', url: '/dashboard/chat', icon: Icons.messages }
+      { title: 'Hội thoại', url: '/dashboard/chat', icon: Icons.messages },
+      { title: 'Chưa trả lời được', url: '/dashboard/unanswered', icon: Icons.help }
+    ]
+  },
+  {
+    label: 'Hệ thống',
+    items: [
+      { title: 'Người dùng', url: '/dashboard/users', icon: Icons.user, adminOnly: true },
+      { title: 'Nhật ký thao tác', url: '/dashboard/audit', icon: Icons.clock, adminOnly: true },
+      { title: 'Tài khoản của tôi', url: '/dashboard/account', icon: Icons.lock }
     ]
   }
 ];

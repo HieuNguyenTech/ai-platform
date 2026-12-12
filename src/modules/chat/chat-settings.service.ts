@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { Pool } from 'pg';
 import { getConfig } from '../../common/config';
 import { decryptSecret, encryptSecret } from '../../common/crypto';
+import { invalidateCollection, runtimeCache } from '../../common/cache';
+import { rulesUsageBytes } from '../../common/storage';
 import { InjectPool } from '../../db/db.module';
 import { MediaService } from '../media/media.service';
 
@@ -28,6 +30,10 @@ export interface ChatSettings {
   publicKey: string | null;
   allowedOrigins: string[];
   widget: WidgetConfig;
+  /** null = không giới hạn */
+  limits: { storageBytes: number | null; dailyMessages: number | null; monthlyTokens: number | null };
+  /** Dung lượng các bài chatbot đang đọc (byte). Chỉ có khi gọi get(). */
+  usedBytes?: number;
 }
 
 export interface ChatSettingsInput {
@@ -36,6 +42,8 @@ export interface ChatSettingsInput {
   difyAppKey?: string | null;
   allowedOrigins?: string[];
   widget?: WidgetConfig;
+  /** Số dương = đặt, 0 hoặc null = bỏ giới hạn, bỏ trống = giữ nguyên */
+  limits?: { storageBytes?: number | null; dailyMessages?: number | null; monthlyTokens?: number | null };
 }
 
 const ORIGIN_RE = /^https?:\/\/(\*\.)?[a-z0-9.-]+(:\d+)?$/i;
@@ -111,7 +119,7 @@ export class ChatSettingsService {
 
   private async row(slug: string) {
     const { rows } = await this.pool.query(
-      `SELECT slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget FROM collections WHERE slug=$1`,
+      `SELECT slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget, rules, storage_limit_bytes, daily_message_limit, monthly_token_limit FROM collections WHERE slug=$1`,
       [slug],
     );
     return rows[0] ?? null;
@@ -126,13 +134,18 @@ export class ChatSettingsService {
       publicKey: r.public_key,
       allowedOrigins: r.allowed_origins,
       widget: r.widget ?? {},
+      limits: {
+        storageBytes: r.storage_limit_bytes == null ? null : Number(r.storage_limit_bytes),
+        dailyMessages: r.daily_message_limit,
+        monthlyTokens: r.monthly_token_limit == null ? null : Number(r.monthly_token_limit),
+      },
     };
   }
 
   async get(slug: string): Promise<ChatSettings> {
     const r = await this.row(slug);
     if (!r) throw new NotFoundException();
-    return this.view(r);
+    return { ...this.view(r), usedBytes: await rulesUsageBytes(this.pool, r.rules ?? {}) };
   }
 
   async update(slug: string, input: ChatSettingsInput): Promise<ChatSettings> {
@@ -152,31 +165,52 @@ export class ChatSettingsService {
     if (enabled && !keyEnc) throw new BadRequestException('Cần khóa app Dify trước khi bật chat');
     const origins = input.allowedOrigins === undefined ? r.allowed_origins : parseOrigins(input.allowedOrigins);
     const widget = input.widget === undefined ? r.widget : parseWidget(input.widget);
+    const lim = (cur: unknown, v: number | null | undefined) => {
+      if (v === undefined) return cur ?? null;
+      if (v === null || v === 0) return null;
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) throw new BadRequestException('Giới hạn phải là số dương');
+      return Math.floor(v);
+    };
+    const storage = lim(r.storage_limit_bytes, input.limits?.storageBytes);
+    const daily = lim(r.daily_message_limit, input.limits?.dailyMessages);
+    const monthly = lim(r.monthly_token_limit, input.limits?.monthlyTokens);
     // Lần đầu bật chat thì cấp sẵn khóa công khai cho widget.
     const publicKey = r.public_key ?? (enabled ? this.newPublicKey() : null);
     const { rows } = await this.pool.query(
-      `UPDATE collections SET chat_enabled=$2, dify_app_key_enc=$3, allowed_origins=$4, widget=$5, public_key=$6, updated_at=NOW()
-        WHERE slug=$1 RETURNING slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget`,
-      [slug, enabled, keyEnc, origins, widget, publicKey],
+      `UPDATE collections SET chat_enabled=$2, dify_app_key_enc=$3, allowed_origins=$4, widget=$5, public_key=$6,
+            storage_limit_bytes=$7, daily_message_limit=$8, monthly_token_limit=$9, updated_at=NOW()
+        WHERE slug=$1 RETURNING slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget, rules, storage_limit_bytes, daily_message_limit, monthly_token_limit`,
+      [slug, enabled, keyEnc, origins, widget, publicKey, storage, daily, monthly],
     );
     // Đổi hoặc bỏ ảnh đại diện thì xóa file cũ đã tải lên.
     const oldAvatar = r.widget?.avatarUrl;
     if (oldAvatar && oldAvatar !== widget?.avatarUrl) await this.media.removeByUrl(oldAvatar);
+    invalidateCollection(slug);
     return this.view(rows[0]);
   }
 
   async rotatePublicKey(slug: string): Promise<ChatSettings> {
     const { rows } = await this.pool.query(
       `UPDATE collections SET public_key=$2, updated_at=NOW() WHERE slug=$1
-        RETURNING slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget`,
+        RETURNING slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget, rules, storage_limit_bytes, daily_message_limit, monthly_token_limit`,
       [slug, this.newPublicKey()],
     );
     if (!rows[0]) throw new NotFoundException();
+    invalidateCollection(slug);
     return this.view(rows[0]);
   }
 
   /** Dữ liệu cần để chat: null nếu collection không tồn tại. */
   async runtime(slug: string) {
+    const hit = runtimeCache.get(slug);
+    if (hit !== undefined) return hit as Awaited<ReturnType<ChatSettingsService['loadRuntime']>>;
+    const rt = await this.loadRuntime(slug);
+    // Slug không tồn tại thì không cache, để người lạ dò slug không làm đầy cache.
+    if (rt) runtimeCache.set(slug, rt);
+    return rt;
+  }
+
+  private async loadRuntime(slug: string) {
     const r = await this.row(slug);
     if (!r) return null;
     return {

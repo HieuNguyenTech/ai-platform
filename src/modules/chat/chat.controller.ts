@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
   HttpException,
   NotFoundException,
   Param,
@@ -137,6 +138,9 @@ export class ChatController {
       throw new HttpException('Bạn gửi quá nhanh, vui lòng đợi một chút.', 429);
     }
 
+    const blocked = await this.chatService.budgetBlock(slug, rt.limits.dailyMessages, rt.limits.monthlyTokens);
+    if (blocked) throw new HttpException(blocked, 429);
+
     const abort = new AbortController();
     const events = this.chatService.chat(
       {
@@ -183,6 +187,17 @@ export class ChatController {
       raw.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
     }
     raw.end();
+  }
+
+  /** Người dùng chấm câu trả lời (widget hoặc server): value = 1 | -1 | 0. */
+  @Post('api/v1/chat/:slug/messages/:id/feedback')
+  @HttpCode(200)
+  @ApiHeader({ name: 'X-Widget-Key', required: false })
+  async feedback(@Param('slug') slug: string, @Param('id') id: string, @Body() body: { value?: number }, @Req() req: FastifyRequest) {
+    await this.authorize(slug, req);
+    if (!this.limiter.take(`fb|${slug}|${req.ip}`)) throw new HttpException('Bạn thao tác quá nhanh.', 429);
+    if (!(await this.chatService.setFeedback(slug, id, Number(body?.value)))) throw new NotFoundException('Không tìm thấy tin nhắn');
+    return { ok: true };
   }
 
   @Get('widget.js')
@@ -236,6 +251,11 @@ export class ChatAdminController {
   conversation(@Param('id') id: string) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new BadRequestException('invalid id');
     return this.chatService.conversation(id);
+  }
+
+  @Get('chat/unanswered')
+  unanswered(@Query() q: Record<string, unknown>) {
+    return this.chatService.unanswered(q);
   }
 
   @Get('chat/stats')

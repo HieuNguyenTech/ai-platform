@@ -13,8 +13,21 @@ export class EmbedderService {
     return out;
   }
 
+  private readonly cache = new Map<string, { v: number[]; at: number }>();
+
+  /** Embedding một câu hỏi, có cache ngắn hạn (LRU đơn giản) vì câu gợi ý và câu hỏi phổ biến lặp lại nhiều. */
   async embedOne(text: string): Promise<number[]> {
-    return (await this.embed([text]))[0];
+    const key = text.trim().toLowerCase();
+    const hit = this.cache.get(key);
+    if (hit && Date.now() - hit.at < 10 * 60_000) {
+      this.cache.delete(key);
+      this.cache.set(key, hit);
+      return hit.v;
+    }
+    const v = (await this.embed([text]))[0];
+    this.cache.set(key, { v, at: Date.now() });
+    if (this.cache.size > 500) this.cache.delete(this.cache.keys().next().value!);
+    return v;
   }
 
   private async call(input: string[]): Promise<number[][]> {

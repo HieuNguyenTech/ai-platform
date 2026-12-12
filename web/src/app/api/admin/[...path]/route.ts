@@ -1,15 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { adminKey, callAdmin } from '@/lib/backend';
+import { callAdmin, sessionToken } from '@/lib/backend';
 
-/** Chuyển tiếp /api/admin/* sang API admin của platform, gắn X-Admin-Key từ cookie. */
+/** Chuyển tiếp /api/admin/* sang API admin của platform, gắn phiên đăng nhập từ cookie. */
 async function forward(request: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
-  const key = await adminKey();
-  if (!key) return NextResponse.json({ message: 'Chưa đăng nhập' }, { status: 401 });
+  const token = await sessionToken();
+  if (!token) return NextResponse.json({ message: 'Chưa đăng nhập' }, { status: 401 });
   const { path } = await ctx.params;
   const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.text();
   let res: Response;
   try {
-    res = await callAdmin(path.map(encodeURIComponent).join('/') + request.nextUrl.search, key, {
+    res = await callAdmin(path.map(encodeURIComponent).join('/') + request.nextUrl.search, token, {
       method: request.method,
       headers: body ? { 'content-type': 'application/json' } : undefined,
       body

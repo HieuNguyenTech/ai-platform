@@ -1,9 +1,11 @@
 import { LegacyRetrievalBodyDto, RetrievalBodyDto } from '../../common/dto';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
-import { BadRequestException, Body, Controller, HttpCode, NotFoundException, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, HttpCode, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { ArticleFilters } from '../articles/articles.service';
 import { CollectionKeyGuard, DifyKeyGuard } from '../auth/key.guards';
 import { CollectionsService } from '../collections/collections.service';
+import { Pool } from 'pg';
+import { InjectPool } from '../../db/db.module';
 import { SearchService } from '../search/search.service';
 
 /** Cùng nguyên tắc với MCP: quyền xem do hệ thống ép, không nhận từ request. */
@@ -22,6 +24,7 @@ export class ExternalKnowledgeController {
   constructor(
     private readonly search: SearchService,
     private readonly collections: CollectionsService,
+    @InjectPool() private readonly pool: Pool,
   ) {}
 
   /** Cách cũ: một link chung + khóa chung, chọn kho bằng knowledge_id. */
@@ -46,19 +49,30 @@ export class ExternalKnowledgeController {
   @Post('api/v1/kb/:slug/retrieval')
   @UseGuards(CollectionKeyGuard)
   @HttpCode(200)
-  async collectionRetrieval(@Req() req: { collectionRules: ArticleFilters }, @Body() body: RetrievalBodyDto) {
+  async collectionRetrieval(@Param('slug') slug: string, @Req() req: { collectionRules: ArticleFilters }, @Body() body: RetrievalBodyDto) {
     const query = typeof body?.query === 'string' ? body.query.trim() : '';
     if (!query) throw new BadRequestException({ error_code: 400, error_msg: 'query is required' });
-    return this.run(query, req.collectionRules, body);
+    return this.run(query, req.collectionRules, body, slug);
   }
 
-  private async run(query: string, filters: ArticleFilters, body: any) {
+  private async run(query: string, filters: ArticleFilters, body: any, slug?: string) {
     const topK = Math.min(Math.max(Number(body?.retrieval_setting?.top_k) || 5, 1), 20);
     const threshold = Number(body?.retrieval_setting?.score_threshold) || 0;
     const hits = await this.search.search(query, topK, filters, VISIBILITIES);
+    const kept = hits.filter((h) => h.similarity >= threshold);
+    // Ghi lại để biết chatbot nào bị hỏi mà không tìm được nội dung (không chặn câu trả lời nếu ghi lỗi).
+    if (slug) {
+      void this.pool
+        .query(`INSERT INTO retrieval_logs (collection_slug, query, hits, top_similarity) VALUES ($1,$2,$3,$4)`, [
+          slug,
+          query.slice(0, 1000),
+          kept.length,
+          hits[0] ? Math.max(...hits.map((h) => h.similarity)) : null,
+        ])
+        .catch(() => undefined);
+    }
     return {
-      records: hits
-        .filter((h) => h.similarity >= threshold)
+      records: kept
         .map((h) => ({
           // Dify thường chỉ đưa content cho LLM, nên kèm tên bài để biết thông tin thuộc sản phẩm nào.
           content: `${h.heading ? `${h.title} - ${h.heading}` : h.title}\n${h.content}`,

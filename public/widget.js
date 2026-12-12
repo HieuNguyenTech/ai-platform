@@ -312,6 +312,32 @@
       };
       r.querySelector('.meta').appendChild(b);
     }
+    // Nút chấm câu trả lời (hữu ích / không). Bấm lại để bỏ chấm. Lỗi mạng thì hoàn tác nút.
+    function addFeedback(r, m) {
+      if (!m.id) return;
+      var wrap = document.createElement('span');
+      wrap.style.cssText = 'display:inline-flex;gap:2px';
+      [['👍', 1, 'Hữu ích'], ['👎', -1, 'Chưa hữu ích']].forEach(function (d) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'act'; b.textContent = d[0]; b.title = d[2]; b.setAttribute('aria-label', d[2]);
+        b.style.fontSize = '13px';
+        function paintFb() { b.style.opacity = m.fb === d[1] ? '1' : ''; b.style.background = m.fb === d[1] ? 'color-mix(in srgb,var(--text) 10%,transparent)' : ''; }
+        b.onclick = function () {
+          var prev = m.fb, next = prev === d[1] ? 0 : d[1];
+          m.fb = next || 0; save(); wrap.childNodes.forEach(function (n) { n._paint && n._paint(); });
+          fetch(BASE + '/messages/' + encodeURIComponent(m.id) + '/feedback', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-widget-key': KEY },
+            body: JSON.stringify({ value: next })
+          }).then(function (res) { if (!res.ok) throw 0; }).catch(function () {
+            m.fb = prev || 0; save(); wrap.childNodes.forEach(function (n) { n._paint && n._paint(); });
+          });
+        };
+        b._paint = paintFb; paintFb();
+        wrap.appendChild(b);
+      });
+      r.querySelector('.meta').appendChild(wrap);
+    }
     function suggestions() {
       var old = $('.chips');
       if (old) old.remove();
@@ -342,7 +368,7 @@
       } else if (cfg.greeting) row('bot', md(cfg.greeting), null, { noAnim: true });
       history.forEach(function (m) {
         var r = row(m.role, m.role === 'user' ? esc(m.text) : md(m.text), m.ts, { noAnim: true });
-        if (m.role === 'bot') addCopy(r, function () { return m.text; });
+        if (m.role === 'bot') { addCopy(r, function () { return m.text; }); addFeedback(r, m); }
       });
       suggestions();
       scroll(true);
@@ -468,7 +494,7 @@
       controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       var r = row('bot', '<span class="typing" aria-label="Đang trả lời"><span></span><span></span><span></span></span>', null);
       var bubble = r.querySelector('.bubble');
-      var answer = '', failed = false, frame = 0;
+      var answer = '', failed = false, frame = 0, messageId = null;
 
       function paint() {
         frame = 0;
@@ -502,6 +528,7 @@
           function onEvent(type, data) {
             if (type === 'start' || type === 'done') {
               if (data.conversationId) store.set(CONV_KEY, data.conversationId);
+              if (data.messageId) messageId = data.messageId;
             } else if (type === 'delta' || type === 'replace') {
               answer = type === 'delta' ? answer + (data.text || '') : data.text || '';
               if (!frame) frame = requestAnimationFrame(paint);
@@ -540,11 +567,12 @@
           bubble.classList.remove('cursor');
           if (answer) {
             bubble.innerHTML = md(answer);
-            var m = { role: 'bot', text: answer, ts: Date.now() };
+            var m = { role: 'bot', text: answer, ts: Date.now(), id: messageId };
             history.push(m);
             save();
             r.querySelector('.t').textContent = time(m.ts);
             addCopy(r, function () { return m.text; });
+            addFeedback(r, m);
             if (!isOpen) badge.classList.add('on');
           } else if (!failed && r.isConnected) r.remove();
           setBusy(false);

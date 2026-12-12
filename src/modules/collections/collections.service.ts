@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { paginated, parseList, qs } from '../../common/pagination';
 import { randomBytes } from 'node:crypto';
 import { Pool } from 'pg';
+import { invalidateCollection, keyCache } from '../../common/cache';
 import { safeEqual, sha256 } from '../../common/text';
 import { InjectPool } from '../../db/db.module';
 import { ArticleFilters } from '../articles/articles.service';
@@ -58,6 +59,7 @@ export class CollectionsService {
         `UPDATE collections SET name=$2, rules=$3, updated_at=NOW() WHERE slug=$1 RETURNING slug, name, rules`,
         [slug, name, rules],
       );
+      invalidateCollection(slug);
       return { ...rows[0], created: false };
     }
     const apiKey = this.newKey();
@@ -75,11 +77,22 @@ export class CollectionsService {
       `UPDATE collections SET api_key_hash=$2, updated_at=NOW() WHERE slug=$1`,
       [slug, sha256(apiKey)],
     );
+    invalidateCollection(slug);
     return rowCount ? apiKey : null;
   }
 
   /** Kiểm tra khóa của collection; đúng thì trả luật lọc, sai hoặc không tồn tại thì null (không phân biệt). */
   async verifyKey(slug: string, key: string): Promise<ArticleFilters | null> {
+    // Khóa nằm trong cache chỉ dưới dạng hash; sai khóa vẫn truy vấn DB (không cache) nên không bị dò qua cache.
+    const ck = `${slug}|${sha256(key)}`;
+    const hit = keyCache.get(ck);
+    if (hit) return hit;
+    const rules = await this.loadVerify(slug, key);
+    if (rules) keyCache.set(ck, rules);
+    return rules;
+  }
+
+  private async loadVerify(slug: string, key: string): Promise<ArticleFilters | null> {
     const { rows } = await this.pool.query(`SELECT rules, api_key_hash FROM collections WHERE slug=$1`, [slug]);
     const row = rows[0];
     if (!row?.api_key_hash || !safeEqual(row.api_key_hash, sha256(key))) return null;
@@ -92,6 +105,7 @@ export class CollectionsService {
 
   async remove(slug: string) {
     const { rowCount } = await this.pool.query(`DELETE FROM collections WHERE slug=$1`, [slug]);
+    invalidateCollection(slug);
     return (rowCount ?? 0) > 0;
   }
 

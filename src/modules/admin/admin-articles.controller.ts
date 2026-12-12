@@ -15,6 +15,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { paginated, parseList, qs } from '../../common/pagination';
+import { invalidateContent } from '../../common/cache';
 import { sha256 } from '../../common/text';
 import { InjectPool, toVector, withTx } from '../../db/db.module';
 import { AdminKeyGuard } from '../auth/key.guards';
@@ -182,11 +183,12 @@ export class AdminArticlesController {
     if (!a) throw new NotFoundException('Không tìm thấy bài');
     const [vector] = await this.embedder.embed([[a.title, heading, body.content].filter(Boolean).join('\n')]);
     const { rowCount } = await this.pool.query(
-      `UPDATE article_chunks SET heading=$3, content=$4, embedding=$5::vector, created_at=NOW()
+      `UPDATE article_chunks SET heading=$3, content=$4, embedding=$5::vector, embed_hash=NULL, created_at=NOW()
         WHERE article_id=$1 AND chunk_index=$2`,
       [id, index, heading, body.content, toVector(vector)],
     );
     if (!rowCount) throw new NotFoundException('Không tìm thấy đoạn');
+    invalidateContent();
     return { ok: true, embedding: preview(toVector(vector)) };
   }
 
@@ -220,6 +222,7 @@ export class AdminArticlesController {
       );
       if (!rowCount) throw new NotFoundException('Không tìm thấy bài');
       await c.query(`DELETE FROM article_chunks WHERE article_id=$1`, [id]);
+      invalidateContent();
       return { ok: true };
     });
   }

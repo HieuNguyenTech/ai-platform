@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-const ADMIN_COOKIE = 'gst_admin_key';
+const ADMIN_COOKIE = 'gst_session';
 
 /** Chưa đăng nhập thì không vào được /dashboard. API tự trả 401. */
 export function proxy(request: NextRequest) {

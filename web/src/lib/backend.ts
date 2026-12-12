@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 
-/** Cookie giữ ADMIN_API_KEY (httpOnly, trình duyệt không đọc được). */
-export const ADMIN_COOKIE = 'gst_admin_key';
+/** Cookie giữ token phiên đăng nhập (httpOnly, trình duyệt không đọc được). */
+export const SESSION_COOKIE = 'gst_session';
 
 /** Địa chỉ API platform, ví dụ http://app:3100/api/v1 trong docker. */
 export function backendUrl(path: string) {
@@ -9,13 +9,18 @@ export function backendUrl(path: string) {
   return `${base}/${path.replace(/^\/+/, '')}`;
 }
 
-export async function adminKey() {
-  return (await cookies()).get(ADMIN_COOKIE)?.value;
+export async function sessionToken() {
+  return (await cookies()).get(SESSION_COOKIE)?.value;
 }
 
-/** Gọi API admin từ phía server bằng khóa trong cookie. */
-export function callAdmin(path: string, key: string, init: RequestInit = {}) {
+/** Gọi API admin từ phía server bằng phiên trong cookie. */
+export function callAdmin(path: string, token: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
-  headers.set('X-Admin-Key', key);
+  headers.set('X-Session', token);
   return fetch(backendUrl(`admin/${path}`), { ...init, headers, cache: 'no-store' });
+}
+
+/** Gọi API đăng nhập (không cần phiên). */
+export function callAuth(path: string, init: RequestInit = {}) {
+  return fetch(backendUrl(`auth/${path}`), { ...init, cache: 'no-store' });
 }

@@ -24,12 +24,19 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { api, type ChatSettings, type WidgetConfig } from '@/lib/api';
+import { formatBytes } from '@/lib/format';
 import { useConfirm } from './confirm';
 import { CopyField } from './copy';
 import { FormField, splitList } from './form-field';
 import { AvatarUpload } from './media-upload';
 
-type SaveBody = { enabled: boolean; difyAppKey?: string; allowedOrigins: string[]; widget: WidgetConfig };
+type SaveBody = {
+  enabled: boolean;
+  difyAppKey?: string;
+  allowedOrigins: string[];
+  widget: WidgetConfig;
+  limits: { storageBytes: number; dailyMessages: number; monthlyTokens: number };
+};
 
 const DEFAULT_COLOR = '#16a34a';
 const DEFAULT_SUBTITLE = 'Trực tuyến · trả lời ngay';
@@ -119,6 +126,12 @@ function SettingsForm({ settings, onDone }: { settings: ChatSettings; onDone: ()
       enabled,
       ...(difyAppKey ? { difyAppKey } : {}),
       allowedOrigins: splitList(text('allowedOrigins')),
+      // Ô trống hoặc 0 = không giới hạn
+      limits: {
+        storageBytes: Math.round(Number(text('limStorage') || 0) * 1048576),
+        dailyMessages: Math.round(Number(text('limDaily') || 0)),
+        monthlyTokens: Math.round(Number(text('limTokens') || 0) * 1000)
+      },
       widget: {
         title,
         subtitle,
@@ -149,6 +162,10 @@ function SettingsForm({ settings, onDone }: { settings: ChatSettings; onDone: ()
             <TabsTrigger value='look'>
               <Icons.media />
               Giao diện
+            </TabsTrigger>
+            <TabsTrigger value='limits'>
+              <Icons.sparkles />
+              Giới hạn
             </TabsTrigger>
             <TabsTrigger value='embed'>
               <Icons.code />
@@ -250,6 +267,28 @@ function SettingsForm({ settings, onDone }: { settings: ChatSettings; onDone: ()
                     <NativeSelectOption value='right'>Góc phải</NativeSelectOption>
                     <NativeSelectOption value='left'>Góc trái</NativeSelectOption>
                   </NativeSelect>
+                </FormField>
+              </div>
+            </Section>
+          </TabsContent>
+
+          <TabsContent value='limits' keepMounted className='grid gap-6'>
+            <Section title='Dung lượng dữ liệu' description='Tính theo mức chiếm DB thực tế (bài, đoạn, vector) của các bài chatbot này đọc. Hết hạn mức thì các nguồn liên quan không nhận thêm bài.'>
+              <p className='text-sm'>
+                Đang dùng <span className='font-semibold'>{formatBytes(settings.usedBytes ?? 0)}</span>
+                {settings.limits.storageBytes ? ` / ${formatBytes(settings.limits.storageBytes)}` : ' (không giới hạn)'}
+              </p>
+              <FormField label='Giới hạn dung lượng (MB)' htmlFor='limStorage' optional hint='Để trống hoặc 0 = không giới hạn.'>
+                <Input id='limStorage' name='limStorage' type='number' min={0} defaultValue={settings.limits.storageBytes ? Math.round(settings.limits.storageBytes / 1048576) : ''} />
+              </FormField>
+            </Section>
+            <Section title='Mức sử dụng chat' description='Chặn khi vượt hạn mức để tránh tốn chi phí ngoài ý muốn. Người dùng thấy thông báo hết lượt.'>
+              <div className='grid gap-4 sm:grid-cols-2'>
+                <FormField label='Số câu trả lời mỗi ngày' htmlFor='limDaily' optional>
+                  <Input id='limDaily' name='limDaily' type='number' min={0} defaultValue={settings.limits.dailyMessages ?? ''} />
+                </FormField>
+                <FormField label='Token mỗi tháng (nghìn)' htmlFor='limTokens' optional hint='Ví dụ 500 = 500.000 token.'>
+                  <Input id='limTokens' name='limTokens' type='number' min={0} defaultValue={settings.limits.monthlyTokens ? Math.round(settings.limits.monthlyTokens / 1000) : ''} />
                 </FormField>
               </div>
             </Section>

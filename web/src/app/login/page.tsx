@@ -1,5 +1,15 @@
 import { Icons } from '@/components/icons';
+import { callAuth } from '@/lib/backend';
 import { LoginForm } from './login-form';
+
+async function needsSetup() {
+  try {
+    const r = await callAuth('status');
+    return r.ok && (await r.json()).needsSetup === true;
+  } catch {
+    return false;
+  }
+}
 
 export const metadata = { title: 'Đăng nhập' };
 
@@ -11,6 +21,7 @@ const FEATURES = [
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
+  const setup = await needsSetup();
   return (
     <main className='grid min-h-dvh lg:grid-cols-2'>
       <section className='bg-primary text-primary-foreground relative hidden flex-col justify-between overflow-hidden p-10 lg:flex'>
@@ -35,7 +46,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <p className='text-xs opacity-70'>Trang quản trị nội bộ</p>
       </section>
       <section className='flex items-center justify-center p-6'>
-        <LoginForm next={next} />
+        <LoginForm next={next} needsSetup={setup} />
       </section>
     </main>
   );

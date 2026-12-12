@@ -155,7 +155,7 @@ export default function OverviewPage() {
         <StatCard icon={Icons.robot} tone='success' label='Chatbot đang bật' value={`${collections.data?.filter((c) => c.chatEnabled).length ?? 0}/${collections.data?.length ?? 0}`} hint='chatbot có chat' loading={collections.isLoading} />
       </div>
 
-      <div className='grid gap-4 sm:grid-cols-2'>
+      <div className='grid gap-4 sm:grid-cols-3'>
         <StatCard icon={Icons.post} label='Cơ sở dữ liệu' value={formatBytes(server.data?.dbBytes)} hint='dung lượng DB thực tế' loading={server.isLoading} />
         <StatCard
           icon={Icons.post}
@@ -165,7 +165,21 @@ export default function OverviewPage() {
           hint={server.data ? `còn trống ${formatBytes(server.data.disk.freeBytes)}` : undefined}
           loading={server.isLoading}
         />
+        <StatCard
+          icon={Icons.clock}
+          tone={server.data && server.data.queue.oldestSec > 600 ? 'danger' : 'neutral'}
+          label='Hàng đợi xử lý'
+          value={formatNumber(server.data?.queue.pending)}
+          hint={server.data?.queue.pending ? `job cũ nhất chờ ${Math.round(server.data.queue.oldestSec / 60)} phút` : 'không có job chờ'}
+          loading={server.isLoading}
+        />
       </div>
+
+      {server.data && server.data.queue.pending > 0 && server.data.queue.oldestSec > 600 && (
+        <p className='text-destructive text-sm'>
+          Hàng đợi xử lý đang tồn {server.data.queue.pending} job, job cũ nhất chờ {Math.round(server.data.queue.oldestSec / 60)} phút. Kiểm tra dịch vụ embedding.
+        </p>
+      )}
 
       <Section title='Dữ liệu theo nguồn' description='Số bài của từng nguồn theo trạng thái xử lý.'>
         <DataTable

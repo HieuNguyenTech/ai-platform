@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { paginated, parseList, qs } from '../../common/pagination';
 import { randomBytes } from 'node:crypto';
 import { Pool } from 'pg';
+import { sourceUsageSql } from '../../common/storage';
 import { InjectPool } from '../../db/db.module';
 
 export interface Source {
@@ -11,7 +12,7 @@ export interface Source {
   status: string;
 }
 
-export const USAGE_SQL = `(SELECT (COALESCE(sum(pg_column_size(a.*)), 0) + COALESCE((SELECT sum(pg_column_size(c.*)) FROM article_chunks c JOIN articles a2 ON a2.id = c.article_id WHERE a2.source_id = sources.source_id), 0))::float8 FROM articles a WHERE a.source_id = sources.source_id AND a.status <> 'deleted')`;
+export const USAGE_SQL = sourceUsageSql('sources');
 
 @Injectable()
 export class SourcesService {
@@ -38,7 +39,7 @@ export class SourcesService {
     const { rows } = await this.pool.query(
       `SELECT source_id AS "sourceId", name, status, created_at AS "createdAt",
               storage_limit_bytes::float8 AS "storageLimitBytes",
-              (SELECT (COALESCE(sum(pg_column_size(a.*)), 0) + COALESCE((SELECT sum(pg_column_size(c.*)) FROM article_chunks c JOIN articles a2 ON a2.id = c.article_id WHERE a2.source_id = sources.source_id), 0))::float8 FROM articles a WHERE a.source_id = sources.source_id AND a.status <> 'deleted') AS "sizeBytes"
+              ${sourceUsageSql('sources')} AS "sizeBytes"
          FROM sources WHERE source_id = $1`,
       [sourceId],
     );
@@ -79,7 +80,7 @@ export class SourcesService {
       this.pool.query(
         `SELECT s.source_id AS "sourceId", s.name, s.status, s.created_at AS "createdAt",
                 (SELECT count(*)::int FROM articles a WHERE a.source_id = s.source_id AND a.status <> 'deleted') AS "articleCount",
-                (SELECT (COALESCE(sum(pg_column_size(a.*)), 0) + COALESCE((SELECT sum(pg_column_size(c.*)) FROM article_chunks c JOIN articles a2 ON a2.id = c.article_id WHERE a2.source_id = s.source_id), 0))::float8 FROM articles a WHERE a.source_id = s.source_id AND a.status <> 'deleted') AS "sizeBytes",
+                ${sourceUsageSql('s')} AS "sizeBytes",
                 s.storage_limit_bytes::float8 AS "storageLimitBytes"
            FROM sources s WHERE ${where} ORDER BY ${p.orderBy} LIMIT $3 OFFSET $4`,
         [...params, p.limit, p.offset],

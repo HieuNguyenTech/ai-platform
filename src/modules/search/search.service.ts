@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
+import { searchCache } from '../../common/cache';
 import { getConfig } from '../../common/config';
 import { InjectPool, toVector } from '../../db/db.module';
 import { EmbedderService } from '../ingestion/embedder.service';
@@ -34,6 +35,11 @@ export class SearchService {
    * ngữ nghĩa phải là chính, từ khóa chỉ hỗ trợ khi trùng từ hiếm (mã sản phẩm, tên riêng).
    */
   async search(query: string, topK: number, filters: ArticleFilters, visibilities: string[]): Promise<SearchHit[]> {
+    const key = JSON.stringify([query.trim().toLowerCase(), topK, filters, visibilities]);
+    return searchCache.wrap(key, () => this.run(query, topK, filters, visibilities));
+  }
+
+  private async run(query: string, topK: number, filters: ArticleFilters, visibilities: string[]): Promise<SearchHit[]> {
     const vec = toVector(await this.embedder.embedOne(query));
     // Chỉ giữ chữ/số nên an toàn khi ghép vào to_tsquery; OR để câu hỏi dài vẫn khớp.
     const tokens = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])].slice(0, 20);
@@ -53,10 +59,10 @@ export class SearchService {
          SELECT c.id, ROW_NUMBER() OVER (ORDER BY c.embedding <=> $1::vector) AS rnk ${base}
           ORDER BY c.embedding <=> $1::vector LIMIT ${CANDIDATES}
        ), k AS (
-         SELECT c.id, ROW_NUMBER() OVER (ORDER BY ts_rank(to_tsvector('simple', c.content), to_tsquery('simple', $7)) DESC) AS rnk
+         SELECT c.id, ROW_NUMBER() OVER (ORDER BY ts_rank(c.tsv, to_tsquery('simple', immutable_unaccent($7))) DESC) AS rnk
            ${base}
-            AND to_tsvector('simple', c.content) @@ to_tsquery('simple', $7)
-          ORDER BY ts_rank(to_tsvector('simple', c.content), to_tsquery('simple', $7)) DESC LIMIT ${CANDIDATES}
+            AND c.tsv @@ to_tsquery('simple', immutable_unaccent($7))
+          ORDER BY ts_rank(c.tsv, to_tsquery('simple', immutable_unaccent($7))) DESC LIMIT ${CANDIDATES}
        )
        SELECT c.article_id, c.heading, c.content, a.title, a.language, a.category, a.metadata, a.source_updated_at,
               1 - (c.embedding <=> $1::vector) AS similarity,

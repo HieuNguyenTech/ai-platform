@@ -1,4 +1,7 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Pool } from 'pg';
+import { InjectPool } from '../../db/db.module';
+import { lookupSession, requiredRole, ROLE_RANK, type AdminUser } from './sessions';
 import { getConfig } from '../../common/config';
 import { safeEqual } from '../../common/text';
 import { CollectionsService } from '../collections/collections.service';
@@ -9,13 +12,30 @@ function bearer(req: { headers: Record<string, string | string[] | undefined> })
   return s?.startsWith('Bearer ') ? s.slice(7) : '';
 }
 
-/** Khóa quản trị: header `X-Admin-Key`. Chưa cấu hình ADMIN_API_KEY thì từ chối tất cả. */
+/**
+ * Quản trị: đăng nhập bằng phiên (header `X-Session`, từ tài khoản) hoặc khóa `X-Admin-Key` (script/API, quyền admin).
+ * Quyền theo vai trò: viewer chỉ xem, editor sửa dữ liệu và chatbot, admin thêm người dùng, khóa bí mật, xóa.
+ */
 @Injectable()
 export class AdminKeyGuard implements CanActivate {
-  canActivate(ctx: ExecutionContext): boolean {
+  constructor(@InjectPool() private readonly pool: Pool) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const req = ctx.switchToHttp().getRequest();
     const key = getConfig().adminApiKey;
-    const got = ctx.switchToHttp().getRequest().headers['x-admin-key'];
-    if (!key || typeof got !== 'string' || !safeEqual(key, got)) throw new UnauthorizedException();
+    const gotKey = req.headers['x-admin-key'];
+    const session = req.headers['x-session'];
+    let user: AdminUser | null = null;
+    if (key && typeof gotKey === 'string' && safeEqual(key, gotKey)) {
+      user = { id: null, username: 'api-key', name: 'Khóa API', role: 'admin' };
+    } else if (typeof session === 'string') {
+      user = await lookupSession(this.pool, session);
+    }
+    if (!user) throw new UnauthorizedException();
+    if (ROLE_RANK[user.role] < ROLE_RANK[requiredRole(req.method, req.url)]) {
+      throw new ForbiddenException('Bạn không có quyền thực hiện thao tác này');
+    }
+    req.adminUser = user;
     return true;
   }
 }

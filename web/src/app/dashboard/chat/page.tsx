@@ -131,6 +131,7 @@ export default function ChatLogPage() {
             header: 'Kênh',
             cell: (m) => <StatusBadge label={m.channel === 'widget' ? 'Widget' : 'API'} tone={m.channel === 'widget' ? 'info' : 'neutral'} title={m.origin ?? ''} />
           },
+          { id: 'fb', header: 'Đánh giá', cell: (m) => (m.feedback === 1 ? '👍' : m.feedback === -1 ? '👎' : <span className='text-muted-foreground'>—</span>) },
           { id: 'st', header: 'Kết quả', cell: (m) => <StatusBadge status={m.status} /> },
           { id: 'tk', header: 'Token', sortKey: 'tokens', align: 'right', cell: (m) => formatNumber(m.totalTokens) },
           { id: 'lat', header: 'Phản hồi', sortKey: 'latency', align: 'right', cell: (m) => formatDuration(m.latencyMs) }

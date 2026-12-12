@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { paginated, parseList, qs } from '../../common/pagination';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
+import { budgetCache } from '../../common/cache';
 import { getConfig } from '../../common/config';
 import { InjectPool } from '../../db/db.module';
 
@@ -29,6 +30,8 @@ export interface ChatArgs {
   ip?: string;
 }
 
+/** Độ giống cao nhất dưới mức này coi như chưa có nội dung trả lời. */
+const UNANSWERED_BELOW = 0.5;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Đọc luồng SSE, trả từng object JSON trong các dòng `data:`. */
@@ -131,6 +134,55 @@ export class ChatService {
     }
   }
 
+  /** Lý do chatbot hết hạn mức hôm nay/tháng này; null = còn được chat. */
+  async budgetBlock(slug: string, dailyMessages: number | null, monthlyTokens: number | null): Promise<string | null> {
+    if (dailyMessages == null && monthlyTokens == null) return null;
+    // Đếm có cache 10 giây; mỗi lượt được nhận thì cộng thêm 1 ngay để không vượt hạn mức trong lúc chờ làm mới.
+    const c = await budgetCache.wrap(slug, async () => {
+      const { rows } = await this.pool.query(
+        `SELECT count(*) FILTER (WHERE created_at >= date_trunc('day', NOW()))::int AS today,
+                COALESCE(sum(total_tokens) FILTER (WHERE created_at >= date_trunc('month', NOW())), 0)::float8 AS tokens
+           FROM chat_messages WHERE collection_slug=$1 AND created_at >= date_trunc('month', NOW())`,
+        [slug],
+      );
+      return { today: rows[0].today as number, tokens: rows[0].tokens as number };
+    });
+    const rows = [c];
+    if (dailyMessages != null && rows[0].today >= dailyMessages) return 'Chatbot đã hết lượt trả lời hôm nay, vui lòng quay lại vào ngày mai.';
+    if (monthlyTokens != null && rows[0].tokens >= monthlyTokens) return 'Chatbot đã hết hạn mức trong tháng này.';
+    c.today++;
+    return null;
+  }
+
+  /** Người dùng chấm câu trả lời: 1 hữu ích, -1 không hữu ích, 0 bỏ chấm. */
+  async setFeedback(slug: string, messageId: string, value: number): Promise<boolean> {
+    if (!UUID_RE.test(messageId) || ![1, -1, 0].includes(value)) return false;
+    const { rowCount } = await this.pool.query(`UPDATE chat_messages SET feedback=$3 WHERE id=$1 AND collection_slug=$2`, [
+      messageId,
+      slug,
+      value === 0 ? null : value,
+    ]);
+    return !!rowCount;
+  }
+
+  /** Câu hỏi chatbot không tìm thấy nội dung phù hợp (không có kết quả hoặc độ giống thấp), gom theo câu hỏi. */
+  async unanswered(q: Record<string, unknown>) {
+    const p = parseList(q, { count: 'count', last: '"lastAt"', top: '"bestSimilarity"' }, 'count.desc', 'min(query)');
+    const where = `created_at > NOW() - INTERVAL '30 days' AND ($1::text IS NULL OR collection_slug=$1)
+       AND ($2::text IS NULL OR query ILIKE $2) AND (hits = 0 OR top_similarity < $3)`;
+    const params = [qs(q.slug), p.like, UNANSWERED_BELOW];
+    const [rows, total] = await Promise.all([
+      this.pool.query(
+        `SELECT min(query) AS query, collection_slug AS slug, count(*)::int AS count, max(top_similarity)::float8 AS "bestSimilarity", max(created_at) AS "lastAt"
+           FROM retrieval_logs WHERE ${where} GROUP BY collection_slug, lower(trim(query))
+          ORDER BY ${p.orderBy} LIMIT $4 OFFSET $5`,
+        [...params, p.limit, p.offset],
+      ),
+      this.pool.query(`SELECT count(*)::int AS n FROM (SELECT 1 FROM retrieval_logs WHERE ${where} GROUP BY collection_slug, lower(trim(query))) x`, params),
+    ]);
+    return paginated(rows.rows, total.rows[0].n, p);
+  }
+
   private async resolveConversation(args: ChatArgs) {
     if (args.conversationId && UUID_RE.test(args.conversationId)) {
       const { rows } = await this.pool.query(
@@ -183,7 +235,7 @@ export class ChatService {
       this.pool.query(
         `SELECT m.id, m.conversation_id AS "conversationId", m.collection_slug AS slug, m.query, m.answer, m.status,
                 m.error_message AS "errorMessage", m.total_tokens AS "totalTokens", m.latency_ms AS "latencyMs",
-                m.created_at AS "createdAt", c.channel, c.origin, c.user_ref AS "userRef"
+                m.feedback, m.created_at AS "createdAt", c.channel, c.origin, c.user_ref AS "userRef"
            ${from} ORDER BY ${p.orderBy} LIMIT $5 OFFSET $6`,
         [...params, p.limit, p.offset],
       ),
@@ -195,7 +247,7 @@ export class ChatService {
   async conversation(id: string) {
     const { rows } = await this.pool.query(
       `SELECT id, query, answer, status, error_message AS "errorMessage", total_tokens AS "totalTokens",
-              latency_ms AS "latencyMs", created_at AS "createdAt"
+              latency_ms AS "latencyMs", feedback, created_at AS "createdAt"
          FROM chat_messages WHERE conversation_id=$1 ORDER BY created_at`,
       [id],
     );
@@ -207,7 +259,9 @@ export class ChatService {
       `SELECT collection_slug AS slug, COUNT(*)::int AS messages,
               COUNT(*) FILTER (WHERE status='error')::int AS errors,
               COALESCE(SUM(total_tokens),0)::int AS "totalTokens",
-              COUNT(DISTINCT conversation_id)::int AS conversations
+              COUNT(DISTINCT conversation_id)::int AS conversations,
+              COUNT(*) FILTER (WHERE feedback=1)::int AS "helpful",
+              COUNT(*) FILTER (WHERE feedback=-1)::int AS "unhelpful"
          FROM chat_messages
         WHERE created_at > NOW() - INTERVAL '30 days' AND ($1::text IS NULL OR collection_slug=$1)
         GROUP BY collection_slug ORDER BY messages DESC`,

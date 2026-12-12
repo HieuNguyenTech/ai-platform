@@ -11,6 +11,9 @@ export interface AppConfig {
   keywordWeight: number;
   workerEnabled: boolean;
   workerPollMs: number;
+  workerConcurrency: number;
+  /** false | số tầng proxy tin cậy | true. Cần khi chạy sau nginx/Docker để req.ip là IP người dùng thật. */
+  trustProxy: boolean | number;
   jobMaxAttempts: number;
   pipelineVersion: number;
   maxItemsPerRequest: number;
@@ -57,6 +60,8 @@ export function getConfig(): AppConfig {
     keywordWeight: Math.max(0, num(e.KEYWORD_WEIGHT, 0.3)),
     workerEnabled: e.WORKER_ENABLED !== 'false',
     workerPollMs: num(e.WORKER_POLL_MS, 2000),
+    workerConcurrency: Math.min(8, Math.max(1, num(e.WORKER_CONCURRENCY, 2))),
+    trustProxy: e.TRUST_PROXY === 'true' ? true : /^\d+$/.test(e.TRUST_PROXY ?? '') ? Number(e.TRUST_PROXY) : false,
     jobMaxAttempts: num(e.JOB_MAX_ATTEMPTS, 5),
     pipelineVersion: num(e.PIPELINE_VERSION, 2),
     maxItemsPerRequest: num(e.MAX_ITEMS_PER_REQUEST, 50),
