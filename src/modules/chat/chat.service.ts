@@ -26,6 +26,8 @@ export interface ChatArgs {
   conversationId?: string;
   userRef: string;
   channel: 'widget' | 'api';
+  /** Prompt hệ thống của chatbot; có thì gửi sang Dify qua biến system_prompt. */
+  systemPrompt?: string | null;
   origin?: string;
   ip?: string;
 }
@@ -204,7 +206,7 @@ export class ChatService {
       method: 'POST',
       headers: { authorization: `Bearer ${args.difyAppKey}`, 'content-type': 'application/json' },
       body: JSON.stringify({
-        inputs: {},
+        inputs: args.systemPrompt ? { system_prompt: args.systemPrompt } : {},
         query: args.query,
         response_mode: 'streaming',
         conversation_id: difyConversationId ?? '',

@@ -94,6 +94,7 @@ export type ChatSettings = {
   widget: WidgetConfig;
   embedSnippet: string | null;
   difyConfigured: boolean;
+  systemPrompt: string | null;
   /** null = không giới hạn */
   limits: { storageBytes: number | null; dailyMessages: number | null; monthlyTokens: number | null };
   /** Dung lượng các bài chatbot đang đọc (byte). */

@@ -55,6 +55,8 @@ class ChatSettingsDto {
   difyAppKey?: string | null;
   @ApiPropertyOptional({ type: [String], example: ['https://gst.vn', 'https://*.gst.vn'] }) allowedOrigins?: string[];
   @ApiPropertyOptional({ type: WidgetDto }) widget?: WidgetDto;
+  @ApiPropertyOptional({ description: 'Prompt hệ thống, gửi sang Dify qua biến system_prompt. null/"" = xóa, bỏ trống = giữ nguyên' })
+  systemPrompt?: string | null;
 }
 
 const USER_RE = /^[A-Za-z0-9_.:@-]{1,200}$/;
@@ -146,6 +148,7 @@ export class ChatController {
       {
         slug,
         difyAppKey: rt.difyAppKey,
+        systemPrompt: rt.systemPrompt,
         query: message,
         conversationId: typeof body.conversationId === 'string' ? body.conversationId : undefined,
         userRef: user,

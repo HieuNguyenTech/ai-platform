@@ -36,6 +36,7 @@ type SaveBody = {
   allowedOrigins: string[];
   widget: WidgetConfig;
   limits: { storageBytes: number; dailyMessages: number; monthlyTokens: number };
+  systemPrompt: string;
 };
 
 const DEFAULT_COLOR = '#16a34a';
@@ -126,6 +127,7 @@ function SettingsForm({ settings, onDone }: { settings: ChatSettings; onDone: ()
       enabled,
       ...(difyAppKey ? { difyAppKey } : {}),
       allowedOrigins: splitList(text('allowedOrigins')),
+      systemPrompt: String(f.get('systemPrompt') ?? ''),
       // Ô trống hoặc 0 = không giới hạn
       limits: {
         storageBytes: Math.round(Number(text('limStorage') || 0) * 1048576),
@@ -202,6 +204,27 @@ function SettingsForm({ settings, onDone }: { settings: ChatSettings; onDone: ()
                   type='password'
                   autoComplete='off'
                   placeholder={settings.hasDifyKey ? 'Đã lưu (mã hóa). Để trống để giữ nguyên' : 'app-…'}
+                />
+              </FormField>
+            </Section>
+            <Section
+              title='Prompt hệ thống'
+              description='Soạn prompt tại đây thay vì trong Dify. Platform gửi sang Dify ở mỗi lượt chat qua biến system_prompt.'
+            >
+              <FormField
+                label='Prompt'
+                htmlFor='systemPrompt'
+                optional
+                hint='Để trống thì Dify dùng prompt đặt sẵn trong app. Cần cài đặt một lần trong Dify: thêm biến system_prompt (kiểu Paragraph, không bắt buộc, độ dài tối đa đủ lớn) và chèn {{system_prompt}} vào prompt của app.'
+              >
+                <Textarea
+                  id='systemPrompt'
+                  name='systemPrompt'
+                  rows={10}
+                  maxLength={20000}
+                  className='font-mono text-sm'
+                  defaultValue={settings.systemPrompt ?? ''}
+                  placeholder={'Bạn là trợ lý của GST. Chỉ trả lời dựa trên tài liệu được cung cấp. Nếu không có thông tin, hãy nói chưa có dữ liệu.'}
                 />
               </FormField>
             </Section>
