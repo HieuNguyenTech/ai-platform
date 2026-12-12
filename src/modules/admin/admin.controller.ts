@@ -124,6 +124,13 @@ export class AdminController {
     return { ...page, data };
   }
 
+  @Get('collections/:slug')
+  async getCollection(@Param('slug') slug: string) {
+    const c = await this.collections.get(slug);
+    if (!c) throw new NotFoundException();
+    return { ...c, matchingArticles: await this.collections.count(c.rules) };
+  }
+
   @Delete('collections/:slug')
   async deleteCollection(@Param('slug') slug: string) {
     if (!(await this.collections.remove(slug))) throw new NotFoundException();

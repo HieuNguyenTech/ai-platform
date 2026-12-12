@@ -35,6 +35,15 @@ export class CollectionsService {
     return rows[0]?.rules ?? null;
   }
 
+  async get(slug: string) {
+    const { rows } = await this.pool.query(
+      `SELECT slug, name, rules, chat_enabled AS "chatEnabled", created_at AS "createdAt", updated_at AS "updatedAt"
+         FROM collections WHERE slug=$1`,
+      [slug],
+    );
+    return rows[0] ?? null;
+  }
+
   async list(q: Record<string, unknown> = {}) {
     const p = parseList(q, { name: 'name', slug: 'slug', createdAt: 'created_at', updatedAt: 'updated_at' }, 'updatedAt.desc');
     const chat = qs(q.chat);

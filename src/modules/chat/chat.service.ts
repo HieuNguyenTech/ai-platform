@@ -230,15 +230,19 @@ export class ChatService {
     const p = parseList(q, { createdAt: 'm.created_at', latency: 'm.latency_ms', tokens: 'm.total_tokens' }, 'createdAt.desc', 'm.id DESC');
     const where = `($1::text IS NULL OR m.query ILIKE $1 OR m.answer ILIKE $1)
        AND ($2::text IS NULL OR m.collection_slug = $2) AND ($3::text IS NULL OR m.status = $3)
-       AND ($4::text IS NULL OR c.channel = $4)`;
-    const params = [p.like, qs(q.slug), qs(q.status), qs(q.channel)];
+       AND ($4::text IS NULL OR c.channel = $4) AND ($5::uuid IS NULL OR m.conversation_id = $5::uuid)`;
+    const conv = qs(q.conversationId);
+    const params = [p.like, qs(q.slug), qs(q.status), qs(q.channel), conv && UUID_RE.test(conv) ? conv : null];
     const from = `FROM chat_messages m JOIN chat_conversations c ON c.id = m.conversation_id WHERE ${where}`;
     const [rows, total] = await Promise.all([
       this.pool.query(
         `SELECT m.id, m.conversation_id AS "conversationId", m.collection_slug AS slug, m.query, m.answer, m.status,
                 m.error_message AS "errorMessage", m.total_tokens AS "totalTokens", m.latency_ms AS "latencyMs",
-                m.feedback, m.created_at AS "createdAt", c.channel, c.origin, c.user_ref AS "userRef"
-           ${from} ORDER BY ${p.orderBy} LIMIT $5 OFFSET $6`,
+                m.feedback, m.created_at AS "createdAt", c.channel, c.origin, c.user_ref AS "userRef",
+                (SELECT count(*)::int FROM chat_messages x WHERE x.conversation_id = m.conversation_id) AS "turnCount",
+                (SELECT count(*)::int FROM chat_messages x WHERE x.conversation_id = m.conversation_id
+                    AND (x.created_at, x.id) <= (m.created_at, m.id)) AS "turnNo"
+           ${from} ORDER BY ${p.orderBy} LIMIT $6 OFFSET $7`,
         [...params, p.limit, p.offset],
       ),
       this.pool.query(`SELECT count(*)::int AS n ${from}`, params),

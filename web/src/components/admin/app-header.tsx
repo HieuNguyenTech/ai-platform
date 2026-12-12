@@ -25,7 +25,7 @@ export function AppHeader() {
     for (const seg of pathname.slice(active.url.length + 1).split('/')) {
       href += '/' + seg;
       if (seg === 'articles') continue;
-      crumbs.push({ label: /^\d+$/.test(seg) ? `Bài #${seg}` : decodeURIComponent(seg), href });
+      crumbs.push({ label: /^\d+$/.test(seg) ? `Bài #${seg}` : seg === 'new' ? 'Thêm mới' : decodeURIComponent(seg), href });
     }
   }
   return (

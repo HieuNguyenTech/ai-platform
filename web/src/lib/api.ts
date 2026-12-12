@@ -119,6 +119,8 @@ export type ChatMessage = {
   channel: 'widget' | 'api';
   origin: string | null;
   userRef: string | null;
+  turnCount?: number;
+  turnNo?: number;
 };
 
 export type ChatStats = {

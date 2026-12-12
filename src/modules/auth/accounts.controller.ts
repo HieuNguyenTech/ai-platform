@@ -165,7 +165,7 @@ export class AuditInterceptor implements NestInterceptor {
   private log(req: AdminReq, status?: number) {
     const u = req.adminUser;
     const url = req.url.split('?')[0];
-    if (!u || req.method === 'GET' || req.method === 'HEAD' || /\/admin\/me\/logout$/.test(url)) return;
+    if (!u || req.method === 'GET' || req.method === 'HEAD' || /\/admin\/me\/logout$|\/chat\/test$/.test(url)) return;
     void this.users.audit({ userId: u.id, username: u.username, action: req.method, target: url, status, ip: req.ip });
   }
 }

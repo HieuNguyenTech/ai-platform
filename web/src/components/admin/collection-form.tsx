@@ -7,7 +7,6 @@ import { Icons } from '@/components/icons';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api, type Collection, type CollectionRules, type Paginated, type Source } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
@@ -15,7 +14,7 @@ import { SLUG_PATTERN, slugify } from '@/lib/slug';
 import { cn } from '@/lib/utils';
 import { FormField } from './form-field';
 
-type Saved = Collection & { created: boolean; apiKey?: string };
+export type Saved = Collection & { created: boolean; apiKey?: string };
 type Body = { name: string; rules: CollectionRules; allowAll: boolean };
 
 /** Thẻ chọn một trong hai chế độ đọc dữ liệu. */
@@ -63,13 +62,14 @@ function hasLegacyFilters(rules: CollectionRules) {
   return (['sourceTypes', 'languages', 'categories', 'tags'] as const).some((k) => rules[k]?.length);
 }
 
-function CollectionForm({
+/** Tên, mã và nguồn dữ liệu chatbot được đọc. Dùng cho trang tạo mới và trang chi tiết. */
+export function CollectionForm({
   current,
-  onClose,
+  onCancel,
   onSaved
 }: {
   current: Collection | null;
-  onClose: () => void;
+  onCancel?: () => void;
   onSaved: (r: Saved) => void;
 }) {
   const [name, setName] = useState(current?.name ?? '');
@@ -106,7 +106,7 @@ function CollectionForm({
 
   return (
     <form
-      className='flex min-h-0 flex-1 flex-col'
+      className='grid gap-6'
       onSubmit={(e) => {
         e.preventDefault();
         if (!canSave) return;
@@ -117,7 +117,7 @@ function CollectionForm({
         });
       }}
     >
-      <div className='grid min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-5'>
+      <div className='grid gap-6'>
         <section className='grid gap-4 sm:grid-cols-2'>
           <FormField label='Tên chatbot' htmlFor='name'>
             <Input
@@ -274,47 +274,17 @@ function CollectionForm({
         </section>
       </div>
 
-      <DialogFooter className='m-0 px-6 py-4'>
-        <Button type='button' variant='outline' onClick={onClose}>
-          Hủy
-        </Button>
+      <div className='flex justify-end gap-2 border-t pt-4'>
+        {onCancel && (
+          <Button type='button' variant='outline' onClick={onCancel}>
+            Hủy
+          </Button>
+        )}
         <Button type='submit' disabled={!canSave || save.isPending}>
           {save.isPending && <Icons.spinner className='animate-spin' />}
           {current ? 'Lưu thay đổi' : 'Tạo chatbot'}
         </Button>
-      </DialogFooter>
+      </div>
     </form>
-  );
-}
-
-/** Thêm hoặc sửa chatbot: tên, mã và nguồn dữ liệu được đọc. */
-export function CollectionDialog({
-  open,
-  current,
-  onClose,
-  onSaved
-}: {
-  open: boolean;
-  current: Collection | null;
-  onClose: () => void;
-  onSaved: (r: Saved) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className='flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-xl'>
-        <DialogHeader className='flex-row items-center gap-3 border-b p-6 pb-4'>
-          <span className='bg-primary/10 text-primary grid size-10 shrink-0 place-items-center rounded-xl [&>svg]:size-5'>
-            {current ? <Icons.edit /> : <Icons.robot />}
-          </span>
-          <div className='grid gap-0.5 text-left'>
-            <DialogTitle>{current ? `Sửa “${current.name}”` : 'Thêm chatbot'}</DialogTitle>
-            <DialogDescription>
-              {current ? 'Khóa Knowledge hiện tại giữ nguyên.' : 'Sau khi tạo, bạn nhận khóa Knowledge để khai báo trong Dify.'}
-            </DialogDescription>
-          </div>
-        </DialogHeader>
-        {open && <CollectionForm key={current?.slug ?? 'new'} current={current} onClose={onClose} onSaved={onSaved} />}
-      </DialogContent>
-    </Dialog>
   );
 }

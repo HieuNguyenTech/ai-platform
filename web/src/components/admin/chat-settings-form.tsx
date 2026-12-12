@@ -1,25 +1,15 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Icons } from '@/components/icons';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -39,7 +29,7 @@ type SaveBody = {
   systemPrompt: string;
 };
 
-const DEFAULT_COLOR = '#16a34a';
+export const DEFAULT_COLOR = '#16a34a';
 const DEFAULT_SUBTITLE = 'Trực tuyến · trả lời ngay';
 
 /** Khối nội dung có tiêu đề nhỏ, dùng để chia các phần trong một tab. */
@@ -56,7 +46,7 @@ function Section({ title, description, children }: { title: string; description?
 }
 
 /** Ảnh đại diện bot, không có ảnh thì dùng biểu tượng robot như widget. */
-function BotAvatar({ src, color, className }: { src?: string; color: string; className?: string }) {
+export function BotAvatar({ src, color, className }: { src?: string; color: string; className?: string }) {
   return (
     <Avatar className={className ?? 'size-10 rounded-xl after:rounded-xl'}>
       {src && <AvatarImage src={src} alt='' className='rounded-[inherit]' />}
@@ -89,7 +79,8 @@ function WidgetPreview({ title, subtitle, avatarUrl, color }: { title: string; s
   );
 }
 
-function SettingsForm({ settings, onDone }: { settings: ChatSettings; onDone: () => void }) {
+/** Cấu hình chat của chatbot: kết nối Dify và prompt, giao diện widget, giới hạn, mã nhúng. */
+export function ChatSettingsForm({ settings }: { settings: ChatSettings }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const w = settings.widget;
@@ -153,9 +144,9 @@ function SettingsForm({ settings, onDone }: { settings: ChatSettings; onDone: ()
   const shownTitle = title || settings.name;
 
   return (
-    <form onSubmit={submit} className='flex min-h-0 flex-1 flex-col'>
-      <Tabs defaultValue='connect' className='flex min-h-0 flex-1 flex-col gap-0'>
-        <div className='border-b px-6 pb-3'>
+    <form onSubmit={submit} className='grid gap-4'>
+      <Tabs defaultValue='connect' className='gap-0'>
+        <div className='border-b pb-3'>
           <TabsList className='w-full'>
             <TabsTrigger value='connect'>
               <Icons.plug />
@@ -176,7 +167,7 @@ function SettingsForm({ settings, onDone }: { settings: ChatSettings; onDone: ()
           </TabsList>
         </div>
 
-        <div className='min-h-0 flex-1 overflow-y-auto px-6 py-5'>
+        <div className='py-5'>
           {/* keepMounted: ô ở tab đang ẩn vẫn nằm trong form để FormData đọc được */}
           <TabsContent value='connect' keepMounted className='grid gap-6'>
             {!settings.difyConfigured && (
@@ -365,51 +356,12 @@ function SettingsForm({ settings, onDone }: { settings: ChatSettings; onDone: ()
         </div>
       </Tabs>
 
-      <DialogFooter className='m-0 px-6 py-4'>
-        <Button type='button' variant='outline' onClick={onDone}>
-          Đóng
-        </Button>
+      <div className='flex justify-end border-t pt-4'>
         <Button type='submit' disabled={save.isPending}>
           {save.isPending && <Icons.spinner className='animate-spin' />}
           Lưu thay đổi
         </Button>
-      </DialogFooter>
+      </div>
     </form>
-  );
-}
-
-export function ChatSettingsDialog({ slug, onClose }: { slug: string | null; onClose: () => void }) {
-  const settings = useQuery({
-    queryKey: ['chat-settings', slug],
-    queryFn: () => api<ChatSettings>(`collections/${encodeURIComponent(slug!)}/chat`),
-    enabled: !!slug
-  });
-  const s = settings.data;
-  return (
-    <Dialog open={!!slug} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className='flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-2xl'>
-        <DialogHeader className='flex-row items-center gap-3 p-6 pb-4'>
-          {s && <BotAvatar src={s.widget.avatarUrl} color={s.widget.color ?? DEFAULT_COLOR} />}
-          <div className='grid min-w-0 gap-1 text-left'>
-            <DialogTitle className='flex items-center gap-2'>
-              <span className='truncate'>{s?.widget.title || s?.name || 'Chat và nhúng website'}</span>
-              {s && <Badge variant={s.chatEnabled ? 'default' : 'secondary'}>{s.chatEnabled ? 'Đang bật' : 'Đang tắt'}</Badge>}
-            </DialogTitle>
-            <DialogDescription>
-              Chatbot <span className='font-mono'>{slug}</span>. Người dùng chỉ thấy platform, Dify chạy phía sau.
-            </DialogDescription>
-          </div>
-        </DialogHeader>
-        {settings.isLoading && (
-          <div className='grid gap-3 px-6 pb-6'>
-            <Skeleton className='h-9 w-full' />
-            <Skeleton className='h-20 w-full' />
-            <Skeleton className='h-32 w-full' />
-          </div>
-        )}
-        {settings.error && <p className='text-destructive px-6 pb-6 text-sm'>{settings.error.message}</p>}
-        {s && <SettingsForm key={s.slug} settings={s} onDone={onClose} />}
-      </DialogContent>
-    </Dialog>
   );
 }

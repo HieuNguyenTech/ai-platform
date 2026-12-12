@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DataTable } from '@/components/data-table/data-table';
 import { FilterSelect } from '@/components/data-table/filter-select';
 import { useListParams } from '@/hooks/use-list-params';
@@ -14,27 +14,91 @@ import { api, type ChatMessage, type ChatStats, type Collection, type Paginated 
 import { formatDate, formatDuration, formatNumber, formatRelative } from '@/lib/format';
 
 type Turn = Pick<ChatMessage, 'id' | 'query' | 'answer' | 'status' | 'errorMessage' | 'createdAt'>;
+type Target = { message: ChatMessage; mode: 'one' | 'all' };
 
-function Transcript({ id, onClose }: { id: string | null; onClose: () => void }) {
-  const turns = useQuery({ queryKey: ['conversation', id], queryFn: () => api<Turn[]>(`chat/conversations/${id}`), enabled: !!id });
+const shortId = (id: string) => id.replace(/-/g, '').slice(0, 6).toUpperCase();
+const hueOf = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+
+function ConvChip({ id, extra, onClick }: { id: string; extra?: string; onClick?: () => void }) {
+  const hue = hueOf(id);
   return (
-    <Dialog open={!!id} onOpenChange={(o) => !o && onClose()}>
+    <button
+      type='button'
+      title={`Cuộc trò chuyện ${id}${onClick ? ' — bấm để lọc bảng theo cuộc này' : ''}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick?.();
+      }}
+      style={{ backgroundColor: `hsl(${hue} 70% 92%)`, color: `hsl(${hue} 60% 28%)`, borderColor: `hsl(${hue} 60% 75%)` }}
+      className='inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-xs whitespace-nowrap'
+    >
+      #{shortId(id)}
+      {extra && <span className='opacity-70'>· {extra}</span>}
+    </button>
+  );
+}
+
+function TurnView({ t, highlight, label }: { t: Turn; highlight?: boolean; label?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (highlight) ref.current?.scrollIntoView({ block: 'center' });
+  }, [highlight]);
+  return (
+    <div ref={ref} className={`grid gap-2 rounded-lg p-2 ${highlight ? 'ring-primary bg-primary/5 ring-2' : ''}`}>
+      <div className='bg-primary text-primary-foreground ml-auto max-w-[85%] rounded-2xl rounded-br-sm px-3.5 py-2 text-sm whitespace-pre-wrap'>{t.query}</div>
+      <div className='bg-muted max-w-[85%] rounded-2xl rounded-bl-sm px-3.5 py-2 text-sm whitespace-pre-wrap'>
+        {t.answer || <span className='text-muted-foreground italic'>(không có câu trả lời)</span>}
+        {t.status === 'error' && <p className='text-destructive mt-1 text-xs'>Lỗi: {t.errorMessage}</p>}
+      </div>
+      <p className='text-muted-foreground text-center text-xs'>{label ? `${label} · ` : ''}{formatDate(t.createdAt)}</p>
+    </div>
+  );
+}
+
+function Transcript({ target, onClose, onMode, onFilter }: { target: Target | null; onClose: () => void; onMode: (m: 'one' | 'all') => void; onFilter: (conversationId: string) => void }) {
+  const msg = target?.message;
+  const mode = target?.mode ?? 'one';
+  const turns = useQuery({
+    queryKey: ['conversation', msg?.conversationId],
+    queryFn: () => api<Turn[]>(`chat/conversations/${msg!.conversationId}`),
+    enabled: !!msg && mode === 'all'
+  });
+  const tab = (m: 'one' | 'all', label: string) => (
+    <button
+      type='button'
+      onClick={() => onMode(m)}
+      className={`rounded-md px-3 py-1 text-xs font-medium ${mode === m ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'}`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <Dialog open={!!msg} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className='max-h-[90dvh] overflow-y-auto sm:max-w-2xl'>
         <DialogHeader>
-          <DialogTitle>Cuộc trò chuyện</DialogTitle>
-          <DialogDescription className='font-mono text-xs'>{id}</DialogDescription>
+          <DialogTitle className='flex items-center gap-2'>
+            {mode === 'one' ? 'Tin nhắn được chọn' : 'Toàn bộ cuộc trò chuyện'}
+            {msg && <ConvChip id={msg.conversationId} />}
+          </DialogTitle>
+          <DialogDescription className='text-xs'>
+            {mode === 'one' ? 'Tin này thuộc cuộc trò chuyện ' : 'Mã cuộc trò chuyện '}
+            <span className='font-mono'>{msg?.conversationId}</span>
+          </DialogDescription>
         </DialogHeader>
+        <div className='flex gap-2'>
+          {tab('one', 'Chỉ tin này')}
+          {tab('all', `Cả cuộc trò chuyện${msg?.turnCount ? ` (${msg.turnCount} lượt)` : ''}`)}
+          {msg && (
+            <button type='button' onClick={() => { onFilter(msg.conversationId); onClose(); }} className='text-muted-foreground hover:text-foreground ml-auto text-xs underline'>
+              Lọc bảng theo cuộc này
+            </button>
+          )}
+        </div>
         <div className='grid gap-4'>
-          {turns.data?.map((t) => (
-            <div key={t.id} className='grid gap-2'>
-              <div className='bg-primary text-primary-foreground ml-auto max-w-[85%] rounded-2xl rounded-br-sm px-3.5 py-2 text-sm whitespace-pre-wrap'>{t.query}</div>
-              <div className='bg-muted max-w-[85%] rounded-2xl rounded-bl-sm px-3.5 py-2 text-sm whitespace-pre-wrap'>
-                {t.answer || <span className='text-muted-foreground italic'>(không có câu trả lời)</span>}
-                {t.status === 'error' && <p className='text-destructive mt-1 text-xs'>Lỗi: {t.errorMessage}</p>}
-              </div>
-              <p className='text-muted-foreground text-center text-xs'>{formatDate(t.createdAt)}</p>
-            </div>
-          ))}
+          {msg && mode === 'one' && <TurnView t={msg} label={msg.turnNo && msg.turnCount ? `Lượt ${msg.turnNo}/${msg.turnCount}` : undefined} />}
+          {mode === 'all' && turns.error && <p className='text-destructive text-sm'>Không tải được cuộc trò chuyện.</p>}
+          {mode === 'all' && turns.isLoading && <p className='text-muted-foreground text-sm'>Đang tải…</p>}
+          {mode === 'all' && turns.data?.map((t, i, all) => <TurnView key={t.id} t={t} highlight={t.id === msg?.id} label={`Lượt ${i + 1}/${all.length}`} />)}
         </div>
       </DialogContent>
     </Dialog>
@@ -42,8 +106,8 @@ function Transcript({ id, onClose }: { id: string | null; onClose: () => void })
 }
 
 export default function ChatLogPage() {
-  const list = useListParams({ filterKeys: ['slug', 'status', 'channel'] });
-  const [open, setOpen] = useState<string | null>(null);
+  const list = useListParams({ filterKeys: ['slug', 'status', 'channel', 'conversationId'] });
+  const [open, setOpen] = useState<Target | null>(null);
   const collections = useQuery({ queryKey: ['collections', 'all'], queryFn: () => api<Paginated<Collection>>('collections?limit=100'), select: (r) => r.data });
   const stats = useQuery({ queryKey: ['chat-stats'], queryFn: () => api<ChatStats[]>('chat/stats') });
   const messages = useQuery({
@@ -60,7 +124,7 @@ export default function ChatLogPage() {
       <PageHeader
         icon={Icons.messages}
         title='Hội thoại'
-        description='Câu hỏi người dùng gửi qua widget trên website và qua API chat. Bấm một dòng để xem cả cuộc trò chuyện.'
+        description='Câu hỏi người dùng gửi qua widget trên website và qua API chat. Bấm một dòng để xem tin đó; có thể chuyển sang xem cả cuộc trò chuyện.'
       />
 
       <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
@@ -69,6 +133,16 @@ export default function ChatLogPage() {
         <StatCard icon={Icons.warning} tone={total('errors') ? 'danger' : 'success'} label='Trả lời lỗi' value={formatNumber(total('errors'))} hint='Dify lỗi hoặc quá tải' loading={stats.isLoading} />
         <StatCard icon={Icons.sparkles} tone='warning' label='Token đã dùng' value={formatNumber(total('totalTokens'))} hint='tổng các chatbot' loading={stats.isLoading} />
       </div>
+
+      {list.filters.conversationId && (
+        <div className='bg-muted flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm'>
+          <span>Đang xem các tin của cuộc trò chuyện</span>
+          <ConvChip id={list.filters.conversationId} />
+          <button type='button' className='text-muted-foreground hover:text-foreground ml-auto text-xs underline' onClick={() => list.set({ conversationId: null })}>
+            Bỏ lọc
+          </button>
+        </div>
+      )}
 
       <DataTable
         list={list}
@@ -106,10 +180,15 @@ export default function ChatLogPage() {
         loading={messages.isLoading}
         error={messages.error}
         rowKey={(m) => m.id}
-        onRowClick={(m) => setOpen(m.conversationId)}
+        onRowClick={(m) => setOpen({ message: m, mode: 'one' })}
         empty={{ icon: Icons.messages, title: 'Chưa có câu hỏi nào', description: 'Khi người dùng chat qua widget hoặc API, câu hỏi sẽ hiện ở đây.' }}
         columns={[
           { id: 'time', header: 'Thời gian', sortKey: 'createdAt', cell: (m) => <span className='text-muted-foreground whitespace-nowrap' title={formatDate(m.createdAt)}>{formatRelative(m.createdAt)}</span> },
+          {
+            id: 'conv',
+            header: 'Cuộc trò chuyện',
+            cell: (m) => <ConvChip id={m.conversationId} extra={m.turnNo && m.turnCount && m.turnCount > 1 ? `${m.turnNo}/${m.turnCount}` : undefined} onClick={() => list.set({ conversationId: m.conversationId })} />
+          },
           { id: 'bot', header: 'Chatbot', cell: (m) => <span className='font-medium'>{nameOf(m.slug)}</span> },
           {
             id: 'qa',
@@ -137,7 +216,7 @@ export default function ChatLogPage() {
           { id: 'lat', header: 'Phản hồi', sortKey: 'latency', align: 'right', cell: (m) => formatDuration(m.latencyMs) }
         ]}
       />
-      <Transcript id={open} onClose={() => setOpen(null)} />
+      <Transcript target={open} onClose={() => setOpen(null)} onMode={(mode) => setOpen((o) => (o ? { ...o, mode } : o))} onFilter={(conversationId) => list.set({ conversationId })} />
     </>
   );
 }

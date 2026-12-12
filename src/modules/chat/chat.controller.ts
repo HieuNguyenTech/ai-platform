@@ -245,6 +245,51 @@ export class ChatAdminController {
     return this.withSnippet(await this.settings.rotatePublicKey(slug));
   }
 
+  /** Chat thử từ trang quản trị (không cần khóa công khai hay Origin). Vẫn tính vào hạn mức và nhật ký hội thoại. */
+  @Post('collections/:slug/chat/test')
+  @HttpCode(200)
+  async test(
+    @Param('slug') slug: string,
+    @Body() body: { message?: string; conversationId?: string },
+    @Req() req: FastifyRequest & { adminUser?: { username: string } },
+  ) {
+    const cfg = getConfig();
+    const rt = await this.settings.runtime(slug);
+    if (!rt) throw new NotFoundException('Chatbot không tồn tại');
+    if (!rt.chatEnabled || !rt.difyAppKey) throw new ServiceUnavailableException('Chatbot chưa được bật hoặc chưa có khóa Dify');
+    if (!cfg.difyBaseUrl) throw new ServiceUnavailableException('DIFY_BASE_URL chưa được cấu hình');
+    const message = typeof body?.message === 'string' ? body.message.trim() : '';
+    if (!message) throw new BadRequestException('message is required');
+    if (message.length > cfg.chatMaxQueryChars) throw new BadRequestException(`message dài quá ${cfg.chatMaxQueryChars} ký tự`);
+    const blocked = await this.chatService.budgetBlock(slug, rt.limits.dailyMessages, rt.limits.monthlyTokens);
+    if (blocked) throw new HttpException(blocked, 429);
+
+    const user = `admin-${(req.adminUser?.username ?? 'test').replace(/[^A-Za-z0-9_.@-]/g, '_')}`.slice(0, 200);
+    const abort = new AbortController();
+    let answer = '';
+    let last: ChatEvent | undefined;
+    for await (const ev of this.chatService.chat(
+      {
+        slug,
+        difyAppKey: rt.difyAppKey,
+        systemPrompt: rt.systemPrompt,
+        query: message,
+        conversationId: typeof body.conversationId === 'string' ? body.conversationId : undefined,
+        userRef: user,
+        channel: 'api',
+        ip: req.ip,
+      },
+      abort.signal,
+    )) {
+      if (ev.type === 'delta') answer += ev.text;
+      else if (ev.type === 'replace') answer = ev.text;
+      else last = ev;
+    }
+    if (last?.type === 'error') throw new HttpException(last.message, 502);
+    const done = last as Extract<ChatEvent, { type: 'done' }>;
+    return { answer, conversationId: done.conversationId, messageId: done.messageId, usage: done.usage };
+  }
+
   @Get('chat/messages')
   messages(@Query() q: Record<string, unknown>) {
     return this.chatService.listMessages(q);
