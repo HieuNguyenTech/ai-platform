@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ChatSettingsDialog } from '@/components/admin/chat-settings-dialog';
 import { CollectionDialog } from '@/components/admin/collection-dialog';
@@ -15,7 +15,9 @@ import { SecretDialog } from '@/components/admin/secret-dialog';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { api, type Collection, type CollectionRules, type Paginated } from '@/lib/api';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { api, type ChatSettings, type Collection, type CollectionRules, type Paginated } from '@/lib/api';
 import { formatNumber, formatRelative } from '@/lib/format';
 
 const RULE_FIELDS: { key: keyof CollectionRules; label: string; placeholder: string }[] = [
@@ -43,12 +45,104 @@ function RulesSummary({ rules }: { rules: CollectionRules }) {
 
 type Editing = { mode: 'create' } | { mode: 'edit'; item: Collection };
 
+type TestMessage = { role: 'user' | 'assistant'; text: string };
+
+function DirectChat({ slug, onClose }: { slug: string | null; onClose: () => void }) {
+  const [settings, setSettings] = useState<ChatSettings | null>(null);
+  const [messages, setMessages] = useState<TestMessage[]>([]);
+  const [value, setValue] = useState('');
+  const [conversationId, setConversationId] = useState<string | undefined>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const open = !!slug;
+  useEffect(() => {
+    if (!slug) return;
+    let active = true;
+    setSettings(null);
+    setMessages([]);
+    setConversationId(undefined);
+    setError(null);
+    void api<ChatSettings>(`collections/${encodeURIComponent(slug)}/chat`)
+      .then((data) => { if (active) setSettings(data); })
+      .catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Không tải được cấu hình chat'); });
+    return () => { active = false; };
+  }, [slug]);
+
+  const reset = () => {
+    setSettings(null);
+    setMessages([]);
+    setValue('');
+    setConversationId(undefined);
+    setError(null);
+  };
+
+  const send = async () => {
+    const message = value.trim();
+    if (!message || !slug || !settings?.publicKey || loading) return;
+    setValue('');
+    setError(null);
+    setMessages((old) => [...old, { role: 'user', text: message }]);
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/v1/chat/${encodeURIComponent(slug)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-widget-key': settings.publicKey },
+        body: JSON.stringify({ message, conversationId, user: 'dashboard-test', stream: false })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.message ?? `Lỗi ${res.status}`);
+      setConversationId(data.conversationId);
+      setMessages((old) => [...old, { role: 'assistant', text: data.answer || '(không có câu trả lời)' }]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không thể gửi câu hỏi');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) { reset(); onClose(); } }}>
+      <DialogContent className='flex max-h-[90dvh] flex-col sm:max-w-2xl'>
+        <DialogHeader>
+          <DialogTitle>{settings?.widget.title || 'Chat trực tiếp'}</DialogTitle>
+          <DialogDescription>Kiểm tra câu trả lời của chatbot <span className='font-mono'>{slug}</span> ngay trong trang quản trị.</DialogDescription>
+        </DialogHeader>
+        {!settings ? (
+          <div className='py-10 text-center text-sm'>
+            {error ? <span className='text-destructive'>{error}</span> : <span className='text-muted-foreground'>Đang tải cấu hình chat…</span>}
+          </div>
+        ) : !settings.chatEnabled || !settings.publicKey ? (
+          <div className='rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200'>
+            Chatbot chưa bật hoặc chưa có public key. Hãy mở “Chat và nhúng” để cấu hình trước.
+          </div>
+        ) : (
+          <>
+            <div className='bg-muted/30 min-h-64 flex-1 space-y-3 overflow-y-auto rounded-lg border p-4'>
+              {!messages.length && <p className='text-muted-foreground py-16 text-center text-sm'>{settings.widget.greeting || 'Hãy đặt câu hỏi để bắt đầu.'}</p>}
+              {messages.map((m, i) => <div key={i} className={m.role === 'user' ? 'bg-primary text-primary-foreground ml-auto max-w-[85%] rounded-2xl rounded-br-sm px-3.5 py-2 text-sm whitespace-pre-wrap' : 'bg-muted max-w-[85%] rounded-2xl rounded-bl-sm px-3.5 py-2 text-sm whitespace-pre-wrap'}>{m.text}</div>)}
+              {loading && <div className='bg-muted text-muted-foreground max-w-fit rounded-2xl px-3.5 py-2 text-sm'>Đang trả lời…</div>}
+            </div>
+            {error && <p className='text-destructive text-sm'>{error}</p>}
+            <div className='flex items-end gap-2'>
+              <Textarea value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} placeholder={settings.widget.placeholder || 'Nhập câu hỏi…'} rows={2} disabled={loading} />
+              <Button onClick={() => void send()} disabled={loading || !value.trim()}>Gửi</Button>
+            </div>
+            <p className='text-muted-foreground text-xs'>Enter để gửi · Shift+Enter để xuống dòng</p>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function CollectionsPage() {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [secret, setSecret] = useState<{ key: string; slug: string } | null>(null);
   const [chatSlug, setChatSlug] = useState<string | null>(null);
+  const [testChatSlug, setTestChatSlug] = useState<string | null>(null);
   const params = useListParams({ filterKeys: ['chat'] });
   const list = useQuery({
     queryKey: ['collections', params.query],
@@ -72,6 +166,9 @@ export default function CollectionsPage() {
   });
 
   const current = editing?.mode === 'edit' ? editing.item : null;
+
+  // Tải cấu hình chỉ khi mở hộp thoại để không tạo thêm request cho từng dòng.
+  // Component tự tải bằng API admin khi được mở.
   const addButton = (
     <Button onClick={() => openEditor({ mode: 'create' })}>
       <Icons.add />
@@ -140,6 +237,10 @@ export default function CollectionsPage() {
             align: 'right',
             cell: (c) => (
               <div className='flex justify-end gap-1'>
+                <Button size='sm' variant='outline' onClick={() => setTestChatSlug(c.slug)}>
+                  <Icons.messages />
+                  Chat trực tiếp
+                </Button>
                 <Button size='sm' variant='outline' onClick={() => setChatSlug(c.slug)}>
                   <Icons.messages />
                   Chat và nhúng
@@ -200,6 +301,7 @@ export default function CollectionsPage() {
       />
 
       <ChatSettingsDialog slug={chatSlug} onClose={() => setChatSlug(null)} />
+      <DirectChat slug={testChatSlug} onClose={() => setTestChatSlug(null)} />
 
       <SecretDialog
         title='Khóa Knowledge của chatbot'
