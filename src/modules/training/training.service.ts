@@ -6,6 +6,7 @@ import { InjectPool } from '../../db/db.module';
 import { SourcesService } from '../auth/sources.service';
 import { IngestionService } from '../ingestion/ingestion.service';
 import { toIngestItem } from '../admin/manual-import';
+import { CAUSES, classify } from './classify';
 
 export const TRAINING_SOURCES = ['feedback', 'unanswered', 'error', 'manual'] as const;
 export const TRAINING_STATUSES = ['open', 'resolved', 'ignored'] as const;
@@ -32,24 +33,35 @@ export interface ResolveInput {
  * sample_message_id, payload). Thêm nguồn mới = thêm một phần tử vào đây, không phải đổi bảng hay API.
  */
 const COLLECTORS: Record<string, string> = {
+  // Bằng chứng truy xuất của lượt hỏi: log truy xuất cùng chatbot xảy ra ngay sau khi tin nhắn được tạo (ưu tiên log trùng câu hỏi).
   feedback: `
-    SELECT collection_slug, min(query) AS query, lower(trim(query)) AS query_key, count(*)::int AS occurrences,
-           max(created_at) AS last_seen_at, (array_agg(id ORDER BY created_at DESC))[1] AS sample_message_id,
-           jsonb_build_object('answer', (array_agg(answer ORDER BY created_at DESC))[1]) AS payload
-      FROM chat_messages
-     WHERE feedback = -1 AND created_at > NOW() - make_interval(days => $1)
-     GROUP BY collection_slug, lower(trim(query))`,
+    SELECT m.collection_slug, min(m.query) AS query, lower(trim(m.query)) AS query_key, count(*)::int AS occurrences,
+           max(m.created_at) AS last_seen_at, (array_agg(m.id ORDER BY m.created_at DESC))[1] AS sample_message_id,
+           jsonb_build_object('answer', (array_agg(m.answer ORDER BY m.created_at DESC))[1]) AS payload,
+           (array_agg(r.hits ORDER BY m.created_at DESC))[1] AS hits,
+           (array_agg(r.top_similarity ORDER BY m.created_at DESC))[1]::float8 AS top_similarity
+      FROM chat_messages m
+      LEFT JOIN LATERAL (
+        SELECT hits, top_similarity FROM retrieval_logs r
+         WHERE r.collection_slug = m.collection_slug
+           AND r.created_at BETWEEN m.created_at - interval '5 seconds' AND m.created_at + interval '2 minutes'
+         ORDER BY (lower(trim(r.query)) = lower(trim(m.query))) DESC, abs(extract(epoch FROM r.created_at - m.created_at)) LIMIT 1
+      ) r ON true
+     WHERE m.feedback = -1 AND m.created_at > NOW() - make_interval(days => $1)
+     GROUP BY m.collection_slug, lower(trim(m.query))`,
   error: `
     SELECT collection_slug, min(query) AS query, lower(trim(query)) AS query_key, count(*)::int AS occurrences,
            max(created_at) AS last_seen_at, (array_agg(id ORDER BY created_at DESC))[1] AS sample_message_id,
-           jsonb_build_object('error', (array_agg(error_message ORDER BY created_at DESC))[1]) AS payload
+           jsonb_build_object('error', (array_agg(error_message ORDER BY created_at DESC))[1]) AS payload,
+           NULL::int AS hits, NULL::float8 AS top_similarity
       FROM chat_messages
      WHERE status = 'error' AND created_at > NOW() - make_interval(days => $1)
      GROUP BY collection_slug, lower(trim(query))`,
   unanswered: `
     SELECT collection_slug, min(query) AS query, lower(trim(query)) AS query_key, count(*)::int AS occurrences,
            max(created_at) AS last_seen_at, NULL::uuid AS sample_message_id,
-           jsonb_build_object('bestSimilarity', max(top_similarity)::float8) AS payload
+           jsonb_build_object('bestSimilarity', max(top_similarity)::float8) AS payload,
+           min(hits)::int AS hits, max(top_similarity)::float8 AS top_similarity
       FROM retrieval_logs
      WHERE created_at > NOW() - make_interval(days => $1) AND (hits = 0 OR top_similarity < ${UNANSWERED_BELOW})
      GROUP BY collection_slug, lower(trim(query))`,
@@ -72,15 +84,29 @@ export class TrainingService {
     if (!names.length) throw new BadRequestException(`source phải là một trong: ${Object.keys(COLLECTORS).join(', ')}`);
     const result: Record<string, number> = {};
     for (const source of names) {
+      const { rows } = await this.pool.query(COLLECTORS[source], [COLLECT_DAYS]);
+      if (!rows.length) {
+        result[source] = 0;
+        continue;
+      }
+      const items = rows.map((r) => {
+        const c = classify({ source, hits: r.hits, topSimilarity: r.top_similarity });
+        return {
+          collection_slug: r.collection_slug, query: r.query, query_key: r.query_key, occurrences: r.occurrences,
+          last_seen_at: r.last_seen_at, sample_message_id: r.sample_message_id, payload: r.payload,
+          cause: c.cause, suggested_action: c.suggestedAction, evidence: c.evidence,
+        };
+      });
       const { rowCount } = await this.pool.query(
-        `INSERT INTO training_items (id, collection_slug, source, query, query_key, occurrences, last_seen_at, sample_message_id, payload)
-         SELECT gen_random_uuid(), c.collection_slug, '${source}', c.query, c.query_key, c.occurrences, c.last_seen_at, c.sample_message_id, c.payload
-           FROM (${COLLECTORS[source]}) c
+        `INSERT INTO training_items (id, collection_slug, source, query, query_key, occurrences, last_seen_at, sample_message_id, payload, cause, suggested_action, evidence)
+         SELECT gen_random_uuid(), x.collection_slug, $2, x.query, x.query_key, x.occurrences, x.last_seen_at, x.sample_message_id, x.payload, x.cause, x.suggested_action, x.evidence
+           FROM jsonb_to_recordset($1::jsonb) AS x(collection_slug text, query text, query_key text, occurrences int, last_seen_at timestamptz,
+                                                   sample_message_id uuid, payload jsonb, cause text, suggested_action text, evidence jsonb)
          ON CONFLICT (collection_slug, source, query_key) DO UPDATE
-            SET occurrences = EXCLUDED.occurrences, last_seen_at = EXCLUDED.last_seen_at,
-                sample_message_id = EXCLUDED.sample_message_id, payload = EXCLUDED.payload
+            SET occurrences = EXCLUDED.occurrences, last_seen_at = EXCLUDED.last_seen_at, sample_message_id = EXCLUDED.sample_message_id,
+                payload = EXCLUDED.payload, cause = EXCLUDED.cause, suggested_action = EXCLUDED.suggested_action, evidence = EXCLUDED.evidence
           WHERE training_items.status = 'open'`,
-        [COLLECT_DAYS],
+        [JSON.stringify(items), source],
       );
       result[source] = rowCount ?? 0;
     }
@@ -93,15 +119,18 @@ export class TrainingService {
     if (status !== 'all' && !(TRAINING_STATUSES as readonly string[]).includes(status)) throw new BadRequestException('status không hợp lệ');
     const source = qs(q.source);
     if (source && !(TRAINING_SOURCES as readonly string[]).includes(source)) throw new BadRequestException('source không hợp lệ');
+    const cause = qs(q.cause);
+    if (cause && !(CAUSES as readonly string[]).includes(cause)) throw new BadRequestException('cause không hợp lệ');
     const where = `($1::text IS NULL OR query ILIKE $1) AND ($2::text IS NULL OR collection_slug = $2)
-       AND ($3::text IS NULL OR source = $3) AND ($4::text = 'all' OR status = $4)`;
-    const params = [p.like, qs(q.slug), source, status];
+       AND ($3::text IS NULL OR source = $3) AND ($4::text = 'all' OR status = $4) AND ($5::text IS NULL OR cause = $5)`;
+    const params = [p.like, qs(q.slug), source, status, cause];
     const [rows, total] = await Promise.all([
       this.pool.query(
         `SELECT id, collection_slug AS slug, source, query, occurrences, last_seen_at AS "lastSeenAt",
                 sample_message_id AS "sampleMessageId", payload, status, resolution, "resolution_ref" AS "resolutionRef",
-                note, resolved_at AS "resolvedAt", created_at AS "createdAt"
-           FROM training_items WHERE ${where} ORDER BY ${p.orderBy} LIMIT $5 OFFSET $6`,
+                note, resolved_at AS "resolvedAt", created_at AS "createdAt",
+                cause, suggested_action AS "suggestedAction", evidence
+           FROM training_items WHERE ${where} ORDER BY ${p.orderBy} LIMIT $6 OFFSET $7`,
         [...params, p.limit, p.offset],
       ),
       this.pool.query(`SELECT count(*)::int AS n FROM training_items WHERE ${where}`, params),
@@ -112,6 +141,18 @@ export class TrainingService {
   async counts(slug?: string) {
     const { rows } = await this.pool.query(
       `SELECT status, source, count(*)::int AS n FROM training_items WHERE ($1::text IS NULL OR collection_slug = $1) GROUP BY status, source`,
+      [slug || null],
+    );
+    return rows;
+  }
+
+  /** Tổng hợp các mục đang mở theo nguyên nhân kèm số lần hỏi: cho biết nên sửa kiến thức, prompt hay workflow trước. */
+  async insights(slug?: string) {
+    const { rows } = await this.pool.query(
+      `SELECT COALESCE(cause, 'unknown') AS cause, suggested_action AS "suggestedAction",
+              count(*)::int AS items, COALESCE(sum(occurrences), 0)::int AS occurrences
+         FROM training_items WHERE status = 'open' AND ($1::text IS NULL OR collection_slug = $1)
+        GROUP BY 1, 2 ORDER BY occurrences DESC`,
       [slug || null],
     );
     return rows;

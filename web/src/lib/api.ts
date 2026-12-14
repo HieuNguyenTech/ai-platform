@@ -103,6 +103,28 @@ export type ChatSettings = {
 
 export type UnansweredQuestion = { query: string; slug: string; count: number; bestSimilarity: number | null; lastAt: string };
 
+export type TrainingCause = 'no_knowledge' | 'weak_match' | 'bad_answer' | 'no_retrieval' | 'system_error' | 'unknown';
+export type TrainingAction = 'add_faq' | 'improve_article' | 'review_prompt' | 'review_workflow' | 'check_workflow' | 'review';
+
+export type TrainingItem = {
+  id: string;
+  slug: string;
+  source: 'feedback' | 'unanswered' | 'error' | 'manual';
+  query: string;
+  occurrences: number;
+  lastSeenAt: string;
+  sampleMessageId: string | null;
+  payload: { answer?: string; error?: string; bestSimilarity?: number | null };
+  status: 'open' | 'resolved' | 'ignored';
+  resolution: string | null;
+  note: string | null;
+  cause: TrainingCause | null;
+  suggestedAction: TrainingAction | null;
+  evidence: { hits?: number | null; topSimilarity?: number | null };
+};
+
+export type TrainingInsight = { cause: TrainingCause; suggestedAction: TrainingAction | null; items: number; occurrences: number };
+
 export type ChatMessage = {
   id: string;
   conversationId: string;

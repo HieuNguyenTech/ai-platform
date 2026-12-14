@@ -11,7 +11,7 @@ import { ResolveInput, TrainingService } from './training.service';
 export class TrainingController {
   constructor(private readonly training: TrainingService) {}
 
-  /** Danh sách mục. Lọc: status (open|resolved|ignored|all, mặc định open), source, slug, search; sort: occurrences|last|created. */
+  /** Danh sách mục. Lọc: status (open|resolved|ignored|all, mặc định open), source, cause, slug, search; sort: occurrences|last|created. */
   @Get('items')
   list(@Query() q: Record<string, unknown>) {
     return this.training.list(q);
@@ -21,6 +21,12 @@ export class TrainingController {
   @Get('counts')
   counts(@Query('slug') slug?: string) {
     return this.training.counts(slug);
+  }
+
+  /** Các mục đang mở gom theo nguyên nhân dự đoán (no_knowledge, weak_match, bad_answer, ...) và cách sửa đề xuất. */
+  @Get('insights')
+  insights(@Query('slug') slug?: string) {
+    return this.training.insights(slug);
   }
 
   /** Quét log hội thoại và đưa câu hỏi cần xử lý vào hàng đợi. Body: { sources?: ["feedback","unanswered","error"] }. */

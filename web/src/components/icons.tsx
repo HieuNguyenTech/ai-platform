@@ -123,7 +123,10 @@ import {
   IconBook,
   IconRefresh,
   IconCopy,
-  IconRocket
+  IconRocket,
+  IconThumbUp,
+  IconThumbDown,
+  IconSchool
 } from '@tabler/icons-react';
 
 export type Icon = React.ComponentType<IconProps>;
@@ -137,6 +140,9 @@ export const Icons = {
   refresh: IconRefresh,
   copy: IconCopy,
   rocket: IconRocket,
+  thumbUp: IconThumbUp,
+  thumbDown: IconThumbDown,
+  school: IconSchool,
   // General
   alertCircle: IconAlertCircle,
   warning: IconAlertTriangle,

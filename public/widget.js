@@ -100,7 +100,9 @@
     bot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M2 14h2M20 14h2M9 13v2M15 13v2"/></svg>',
     copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
-    retry: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>'
+    retry: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
+    thumbUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>',
+    thumbDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>'
   };
 
   fetch(BASE + '/config', { headers: { 'x-widget-key': KEY } })
@@ -197,6 +199,9 @@
       '.act i{width:13px;height:13px;display:block}' +
       '.row:hover .act,.act:focus-visible{opacity:1}.act:hover{background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text)}' +
       '.act.done{opacity:1;color:#16a34a}' +
+      '.act.fb{padding:0 5px}.act.fb i{width:14px;height:14px}' +
+      '.act.fb.on{opacity:1}.act.fb.on i svg{fill:currentColor;fill-opacity:.18}' +
+      '.act.fb.up.on{color:#16a34a}.act.fb.down.on{color:#dc2626}' +
       '.cursor::after{content:"";display:inline-block;width:7px;height:15px;margin-left:2px;vertical-align:-2px;background:var(--c);border-radius:1px;animation:blink 1s steps(1) infinite}' +
       '@keyframes blink{50%{opacity:0}}' +
       '.typing{display:inline-flex;gap:4px;padding:4px 2px}' +
@@ -317,11 +322,14 @@
       if (!m.id) return;
       var wrap = document.createElement('span');
       wrap.style.cssText = 'display:inline-flex;gap:2px';
-      [['👍', 1, 'Hữu ích'], ['👎', -1, 'Chưa hữu ích']].forEach(function (d) {
+      [[ICON.thumbUp, 1, 'Hữu ích', 'up'], [ICON.thumbDown, -1, 'Chưa hữu ích', 'down']].forEach(function (d) {
         var b = document.createElement('button');
-        b.type = 'button'; b.className = 'act'; b.textContent = d[0]; b.title = d[2]; b.setAttribute('aria-label', d[2]);
-        b.style.fontSize = '13px';
-        function paintFb() { b.style.opacity = m.fb === d[1] ? '1' : ''; b.style.background = m.fb === d[1] ? 'color-mix(in srgb,var(--text) 10%,transparent)' : ''; }
+        b.type = 'button'; b.className = 'act fb'; b.innerHTML = '<i>' + d[0] + '</i>'; b.title = d[2]; b.setAttribute('aria-label', d[2]);
+        b.setAttribute('aria-pressed', 'false');
+        function paintFb() {
+          var on = m.fb === d[1];
+          b.classList.toggle('on', on); b.classList.toggle(d[3], on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
         b.onclick = function () {
           var prev = m.fb, next = prev === d[1] ? 0 : d[1];
           m.fb = next || 0; save(); wrap.childNodes.forEach(function (n) { n._paint && n._paint(); });
