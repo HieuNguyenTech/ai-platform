@@ -59,6 +59,7 @@ export function MemoryPanel({ slug }: { slug: string }) {
         </div>
       </div>
       {settings.isError && <p className='text-destructive text-sm'>{(settings.error as Error).message}</p>}
+      {settings.data && !bot && <p className='text-muted-foreground text-sm'>Chatbot cần bật chat (tab Kết nối) thì mới dùng được bộ nhớ.</p>}
       <div className='flex flex-wrap items-center justify-between gap-3 rounded-md border p-3'>
         <div className='grid'>
           <span className='text-sm font-medium'>Thông tin cần nhớ</span>
