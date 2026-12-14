@@ -6,6 +6,7 @@ import { CollectionKeyGuard, DifyKeyGuard } from '../auth/key.guards';
 import { CollectionsService } from '../collections/collections.service';
 import { Pool } from 'pg';
 import { InjectPool } from '../../db/db.module';
+import { isEvalQuery } from '../../common/eval-context';
 import { SearchService } from '../search/search.service';
 
 /** Cùng nguyên tắc với MCP: quyền xem do hệ thống ép, không nhận từ request. */
@@ -61,7 +62,7 @@ export class ExternalKnowledgeController {
     const hits = await this.search.search(query, topK, filters, VISIBILITIES);
     const kept = hits.filter((h) => h.similarity >= threshold);
     // Ghi lại để biết chatbot nào bị hỏi mà không tìm được nội dung (không chặn câu trả lời nếu ghi lỗi).
-    if (slug) {
+    if (slug && !isEvalQuery(slug, query)) {
       void this.pool
         .query(`INSERT INTO retrieval_logs (collection_slug, query, hits, top_similarity) VALUES ($1,$2,$3,$4)`, [
           slug,

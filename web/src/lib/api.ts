@@ -125,6 +125,62 @@ export type TrainingItem = {
 
 export type TrainingInsight = { cause: TrainingCause; suggestedAction: TrainingAction | null; items: number; occurrences: number };
 
+export type EvalFailReason = 'error' | 'missing_phrase' | 'forbidden_phrase' | 'low_similarity' | 'ungrounded';
+
+export type EvalCase = {
+  id: string;
+  slug: string;
+  question: string;
+  expectedAnswer: string | null;
+  mustInclude: string[];
+  mustNotInclude: string[];
+  enabled: boolean;
+  trainingItemId: string | null;
+  createdAt: string;
+};
+
+export type EvalRun = {
+  id: string;
+  slug: string;
+  label: string | null;
+  status: 'running' | 'done' | 'failed';
+  total: number;
+  completed: number;
+  passed: number;
+  avgSimilarity: number | null;
+  avgLatencyMs: number | null;
+  totalTokens: number;
+  startedAt: string;
+  finishedAt: string | null;
+};
+
+export type EvalResult = {
+  caseId: string;
+  question: string;
+  answer: string;
+  errorMessage: string | null;
+  retrievalHits: number | null;
+  retrievalTopSimilarity: number | null;
+  answerSimilarity: number | null;
+  missing: string[];
+  forbidden: string[];
+  passed: boolean;
+  failReasons: EvalFailReason[];
+  latencyMs: number | null;
+};
+
+export type EvalRunDetail = EvalRun & {
+  systemPrompt: string | null;
+  errorMessage: string | null;
+  results: EvalResult[];
+  compare: {
+    previous: { id: string; label: string | null; startedAt: string; passed: number; total: number };
+    regressed: string[];
+    fixed: string[];
+    promptChanged: boolean;
+  } | null;
+};
+
 export type ChatMessage = {
   id: string;
   conversationId: string;

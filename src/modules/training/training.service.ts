@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import { getConfig } from '../../common/config';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { paginated, parseList, qs } from '../../common/pagination';
@@ -68,12 +69,42 @@ const COLLECTORS: Record<string, string> = {
 };
 
 @Injectable()
-export class TrainingService {
+export class TrainingService implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly log = new Logger('Training');
+  private timer?: NodeJS.Timeout;
+  private collecting = false;
+
   constructor(
     @InjectPool() private readonly pool: Pool,
     private readonly sources: SourcesService,
     private readonly ingestion: IngestionService,
   ) {}
+
+  /** Tự quét log theo chu kỳ để hàng đợi luôn mới mà không cần bấm nút. Quét là upsert nên nhiều bản chạy song song cũng an toàn. */
+  onApplicationBootstrap() {
+    const ms = getConfig().trainingCollectMs;
+    if (!ms) return this.log.log('auto collect disabled');
+    this.log.log(`auto collect every ${ms}ms`);
+    this.timer = setInterval(() => void this.autoCollect(), ms);
+    this.timer.unref();
+    void this.autoCollect();
+  }
+
+  onApplicationShutdown() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  private async autoCollect() {
+    if (this.collecting) return;
+    this.collecting = true;
+    try {
+      await this.collect();
+    } catch (e) {
+      this.log.warn(`auto collect failed: ${(e as Error).message}`);
+    } finally {
+      this.collecting = false;
+    }
+  }
 
   /**
    * Đưa câu hỏi cần xử lý từ log vào hàng đợi. Chạy lại bao nhiêu lần cũng được: câu đã có thì chỉ cập nhật số lần gặp

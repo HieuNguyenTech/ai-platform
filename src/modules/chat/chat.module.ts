@@ -9,5 +9,6 @@ import { ChatService } from './chat.service';
   imports: [CollectionsModule, MediaModule],
   controllers: [ChatController, ChatAdminController],
   providers: [ChatSettingsService, ChatService],
+  exports: [ChatSettingsService, ChatService],
 })
 export class ChatModule {}

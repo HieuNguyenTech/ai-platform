@@ -12,6 +12,8 @@ export interface AppConfig {
   workerEnabled: boolean;
   workerPollMs: number;
   workerConcurrency: number;
+  /** Chu kỳ tự quét log đưa câu hỏi vào hàng đợi huấn luyện (ms); 0 = tắt, chỉ quét khi bấm nút. */
+  trainingCollectMs: number;
   /** false | số tầng proxy tin cậy | true. Cần khi chạy sau nginx/Docker để req.ip là IP người dùng thật. */
   trustProxy: boolean | number;
   jobMaxAttempts: number;
@@ -61,6 +63,10 @@ export function getConfig(): AppConfig {
     workerEnabled: e.WORKER_ENABLED !== 'false',
     workerPollMs: num(e.WORKER_POLL_MS, 2000),
     workerConcurrency: Math.min(8, Math.max(1, num(e.WORKER_CONCURRENCY, 2))),
+    trainingCollectMs: (() => {
+      const ms = num(e.TRAINING_COLLECT_MS, 60_000);
+      return ms <= 0 ? 0 : Math.max(10_000, ms);
+    })(),
     trustProxy: e.TRUST_PROXY === 'true' ? true : /^\d+$/.test(e.TRUST_PROXY ?? '') ? Number(e.TRUST_PROXY) : false,
     jobMaxAttempts: num(e.JOB_MAX_ATTEMPTS, 5),
     pipelineVersion: num(e.PIPELINE_VERSION, 2),

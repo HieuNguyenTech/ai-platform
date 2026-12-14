@@ -140,6 +140,27 @@ export class ChatService {
     }
   }
 
+  /**
+   * Hỏi bot một lần để kiểm thử (Evaluation): không ghi nhật ký hội thoại, không tính hạn mức, không giữ hội thoại bên Dify
+   * giữa các lần hỏi. Cùng cơ chế thử lại một lần khi Dify ngắt luồng như `chat`.
+   */
+  async askOnce(
+    args: { difyAppKey: string; query: string; systemPrompt?: string | null; userRef: string },
+    signal: AbortSignal,
+  ): Promise<{ answer: string; usage?: Usage; latencyMs: number }> {
+    const started = Date.now();
+    const full: ChatArgs = { slug: '', channel: 'api', ...args };
+    const turn: Turn = { answer: '', difyConversationId: null, ended: false };
+    for (let attempt = 0; attempt < 2 && !turn.ended; attempt++) {
+      turn.answer = '';
+      for await (const _ of this.difyStream(full, turn, signal)) {
+        /* chỉ cần turn được cập nhật */
+      }
+    }
+    if (!turn.ended) throw new DifyError(`Dify ngắt luồng trả lời giữa chừng (đã nhận ${turn.answer.length} ký tự)`, 502);
+    return { answer: turn.answer, usage: turn.usage, latencyMs: Date.now() - started };
+  }
+
   /** Một lần gọi Dify và phát lại các sự kiện; cập nhật `turn`. Đặt turn.ended khi nhận message_end. */
   private async *difyStream(args: ChatArgs, turn: Turn, signal: AbortSignal): AsyncGenerator<ChatEvent> {
     let res = await this.callDify(args, turn.difyConversationId, signal);

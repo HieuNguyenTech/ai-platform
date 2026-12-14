@@ -61,7 +61,10 @@ const STATUS: Record<TrainingItem['status'], { label: string; tone: Tone }> = {
   ignored: { label: 'Đã bỏ qua', tone: 'neutral' }
 };
 
-const CAUSE_ORDER = Object.keys(CAUSES) as TrainingCause[];
+/** Backend tự quét log mỗi phút; trang hỏi lại thường xuyên để hiện mục mới mà không cần tải lại (tạm dừng khi tab bị ẩn). */
+const REFRESH_MS = 30_000;
+
+const CAUSE_ORDER =Object.keys(CAUSES) as TrainingCause[];
 
 function CauseBadge({ cause }: { cause: TrainingCause | null }) {
   const c = CAUSES[cause ?? 'unknown'];
@@ -78,12 +81,14 @@ export default function TrainingPage() {
   const slug = list.filters.slug;
   const insights = useQuery({
     queryKey: ['training', 'insights', slug ?? ''],
-    queryFn: () => api<TrainingInsight[]>(`training/insights${slug ? `?slug=${encodeURIComponent(slug)}` : ''}`)
+    queryFn: () => api<TrainingInsight[]>(`training/insights${slug ? `?slug=${encodeURIComponent(slug)}` : ''}`),
+    refetchInterval: REFRESH_MS
   });
   const rows = useQuery({
     queryKey: ['training', 'items', list.query],
     queryFn: () => api<Paginated<TrainingItem>>(`training/items?${list.query}`),
-    placeholderData: (prev) => prev
+    placeholderData: (prev) => prev,
+    refetchInterval: REFRESH_MS
   });
   const nameOf = (s: string) => collections.data?.find((c) => c.slug === s)?.name ?? s;
   const refresh = () => qc.invalidateQueries({ queryKey: ['training'] });
@@ -106,10 +111,10 @@ export default function TrainingPage() {
       <PageHeader
         icon={Icons.school}
         title='Huấn luyện bot'
-        description='Câu hỏi bot trả lời chưa tốt, được gom theo nguyên nhân dự đoán. Xử lý từng câu: tạo FAQ, sửa bài viết, chỉnh prompt hoặc bỏ qua.'
+        description='Câu hỏi bot trả lời chưa tốt, tự động thu thập từ đánh giá, lỗi và log tra cứu, rồi gom theo nguyên nhân dự đoán. Xử lý từng câu: tạo FAQ, sửa bài viết, chỉnh prompt hoặc bỏ qua.'
         actions={
           <LoadingButton loading={collect.isPending} loadingLabel='Đang quét log' onClick={() => collect.mutate()}>
-            <Icons.refresh /> Quét log
+            <Icons.refresh /> Quét ngay
           </LoadingButton>
         }
       />
@@ -184,7 +189,7 @@ export default function TrainingPage() {
         empty={{
           icon: Icons.school,
           title: totalOpen ? 'Không có mục nào khớp bộ lọc' : 'Chưa có câu hỏi cần xử lý',
-          description: 'Bấm “Quét log” để đưa các câu bị đánh giá thấp, lỗi hoặc không tìm thấy nội dung vào hàng đợi.'
+          description: 'Các câu bị đánh giá thấp, lỗi hoặc không tìm thấy nội dung sẽ tự xuất hiện ở đây (cập nhật mỗi phút).'
         }}
         columns={[
           {
@@ -220,6 +225,7 @@ function ResolveDialog({ item, botName, onClose, onDone }: { item: TrainingItem 
 }
 
 function ResolveForm({ item, botName, onClose, onDone }: { item: TrainingItem; botName: string; onClose: () => void; onDone: () => void }) {
+  const qc = useQueryClient();
   const cause = CAUSES[item.cause ?? 'unknown'];
   const action = item.suggestedAction ?? 'review';
   const isOpen = item.status === 'open';
@@ -229,6 +235,8 @@ function ResolveForm({ item, botName, onClose, onDone }: { item: TrainingItem; b
   const [answer, setAnswer] = useState('');
   const [category, setCategory] = useState('');
   const [note, setNote] = useState(item.note ?? '');
+  // Câu vừa được sửa bằng FAQ nên trở thành case kiểm thử, để các lần đổi prompt/kiến thức sau không làm hỏng lại.
+  const [addCase, setAddCase] = useState(true);
 
   const sources = useQuery({
     queryKey: ['sources', 'all'],
@@ -244,8 +252,27 @@ function ResolveForm({ item, botName, onClose, onDone }: { item: TrainingItem; b
   };
   const resolve = useMutation({
     mutationFn: (body: Record<string, unknown>) => api(`training/items/${item.id}/resolve`, { method: 'POST', body }),
-    onSuccess: (_r, v) =>
-      finish(v.resolution === 'faq' ? 'Đã tạo bài FAQ, bài đang được chia đoạn và tạo embedding.' : v.resolution === 'ignored' ? 'Đã bỏ qua.' : 'Đã ghi nhận.'),
+    onSuccess: async (_r, v) => {
+      if (v.resolution === 'faq' && addCase) {
+        try {
+          await api('evaluation/cases', {
+            method: 'POST',
+            body: { slug: item.slug, question: String(v.question), expectedAnswer: String(v.answer), trainingItemId: item.id }
+          });
+          qc.invalidateQueries({ queryKey: ['evaluation'] });
+        } catch (e) {
+          // FAQ đã tạo xong; chỉ báo riêng việc thêm case thất bại.
+          toast.error(`Đã tạo FAQ nhưng không thêm được vào bộ kiểm thử: ${(e as Error).message}`);
+        }
+      }
+      finish(
+        v.resolution === 'faq'
+          ? `Đã tạo bài FAQ, bài đang được chia đoạn và tạo embedding.${addCase ? ' Đã thêm vào bộ kiểm thử.' : ''}`
+          : v.resolution === 'ignored'
+            ? 'Đã bỏ qua.'
+            : 'Đã ghi nhận.'
+      );
+    },
     onError: (e: Error) => toast.error(e.message)
   });
   const reopen = useMutation({
@@ -314,6 +341,10 @@ function ResolveForm({ item, botName, onClose, onDone }: { item: TrainingItem; b
             <FormField label='Danh mục' htmlFor='tr-c' optional>
               <Input id='tr-c' value={category} onChange={(e) => setCategory(e.target.value)} />
             </FormField>
+            <label className='flex items-center gap-2 text-sm'>
+              <input type='checkbox' checked={addCase} onChange={(e) => setAddCase(e.target.checked)} className='size-4' />
+              Thêm vào bộ kiểm thử (dùng câu trả lời chuẩn làm đáp án mong đợi)
+            </label>
           </div>
         )}
 

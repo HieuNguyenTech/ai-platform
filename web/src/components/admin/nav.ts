@@ -20,7 +20,8 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { title: 'Chatbot', url: '/dashboard/collections', icon: Icons.robot },
       { title: 'Hội thoại', url: '/dashboard/chat', icon: Icons.messages },
       { title: 'Chưa trả lời được', url: '/dashboard/unanswered', icon: Icons.help },
-      { title: 'Huấn luyện bot', url: '/dashboard/training', icon: Icons.school }
+      { title: 'Huấn luyện bot', url: '/dashboard/training', icon: Icons.school },
+      { title: 'Kiểm thử bot', url: '/dashboard/evaluation', icon: Icons.flask }
     ]
   },
   {

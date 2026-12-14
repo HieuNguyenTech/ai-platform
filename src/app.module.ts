@@ -12,8 +12,9 @@ import { MediaModule } from './modules/media/media.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { TrainingModule } from './modules/training/training.module';
 import { SearchModule } from './modules/search/search.module';
+import { EvaluationModule } from './modules/evaluation/evaluation.module';
 
 @Module({
-  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule, ChatModule, MediaModule, TrainingModule],
+  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule, ChatModule, MediaModule, TrainingModule, EvaluationModule],
 })
 export class AppModule {}
