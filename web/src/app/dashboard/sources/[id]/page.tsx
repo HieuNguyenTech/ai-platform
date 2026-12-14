@@ -10,10 +10,11 @@ import { useConfirm } from '@/components/admin/confirm';
 import { CodeBlock, CopyField } from '@/components/admin/copy';
 import { PageHeader } from '@/components/admin/page-header';
 import { Section } from '@/components/admin/section';
-import { SourceArticles } from '@/components/admin/source-articles';
+import { SourceArticles, type ArticleKind } from '@/components/admin/source-articles';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -289,6 +290,10 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
   const s = source.data;
   const [importing, setImporting] = useState(false);
   const [crawling, setCrawling] = useState(false);
+  const counts = useQuery({
+    queryKey: ['article-counts', id],
+    queryFn: () => api<Record<ArticleKind, number>>(`sources/${encodeURIComponent(id)}/article-counts`)
+  });
 
   return (
     <>
@@ -332,7 +337,10 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
           <TabsList>
             <TabsTrigger value='articles'>
               <Icons.post />
-              Bài viết
+              Tài liệu
+              <Badge variant='secondary' className='tabular-nums'>
+                {counts.data ? (counts.data.sync + counts.data.crawl + counts.data.manual).toLocaleString('vi-VN') : '–'}
+              </Badge>
             </TabsTrigger>
             <TabsTrigger value='keys'>
               <Icons.book />
@@ -340,7 +348,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
             </TabsTrigger>
           </TabsList>
           <TabsContent value='articles'>
-            <SourceArticles sourceId={s.sourceId} />
+            <SourceArticles sourceId={s.sourceId} counts={counts.data} />
           </TabsContent>
           <TabsContent value='keys' className='grid gap-6'>
             <KeysSection sourceId={s.sourceId} />

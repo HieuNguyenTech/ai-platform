@@ -10,10 +10,20 @@ import { api, type ArticleRow, type Paginated } from '@/lib/api';
 import { formatBytes, formatRelative } from '@/lib/format';
 import { StatusBadge } from './status-badge';
 
-/** Danh sách bài của một nguồn: tìm kiếm, lọc trạng thái/ngôn ngữ, sắp xếp, phân trang (trên URL). */
-export function SourceArticles({ sourceId }: { sourceId: string }) {
+export type ArticleKind = 'sync' | 'crawl' | 'manual';
+
+/** Loại tài liệu suy ra từ sourceType: web = crawl, manual = nhập thủ công, còn lại = đồng bộ từ hệ thống khác. */
+export const kindOf = (sourceType: string): ArticleKind => (sourceType === 'web' ? 'crawl' : sourceType === 'manual' ? 'manual' : 'sync');
+export const KIND_LABEL: Record<ArticleKind, { label: string; tone: 'info' | 'success' | 'neutral' }> = {
+  sync: { label: 'Đồng bộ', tone: 'info' },
+  crawl: { label: 'Crawl', tone: 'success' },
+  manual: { label: 'Thủ công', tone: 'neutral' }
+};
+
+/** Danh sách bài của một nguồn: tìm kiếm, lọc loại/trạng thái/ngôn ngữ, sắp xếp, phân trang (trên URL). */
+export function SourceArticles({ sourceId, counts }: { sourceId: string; counts?: Record<ArticleKind, number> }) {
   const router = useRouter();
-  const list = useListParams({ filterKeys: ['status', 'language'] });
+  const list = useListParams({ filterKeys: ['kind', 'status', 'language'] });
   const articles = useQuery({
     queryKey: ['articles', sourceId, list.query],
     queryFn: () => api<Paginated<ArticleRow>>(`sources/${encodeURIComponent(sourceId)}/articles?${list.query}`),
@@ -32,6 +42,15 @@ export function SourceArticles({ sourceId }: { sourceId: string }) {
       searchPlaceholder='Tìm tiêu đề hoặc mã bài…'
       filters={
         <>
+          <FilterSelect
+            label='Mọi loại'
+            items={(Object.keys(KIND_LABEL) as ArticleKind[]).map((k) => ({
+              value: k,
+              label: counts ? `${KIND_LABEL[k].label} (${counts[k].toLocaleString('vi-VN')})` : KIND_LABEL[k].label
+            }))}
+            value={list.filters.kind}
+            onChange={(kind) => list.set({ kind })}
+          />
           <FilterSelect
             label='Mọi trạng thái'
             items={[
@@ -54,7 +73,7 @@ export function SourceArticles({ sourceId }: { sourceId: string }) {
           />
         </>
       }
-      empty={{ icon: Icons.post, title: 'Nguồn này chưa gửi bài nào', description: 'Xem tab “Khóa và tài liệu” để tích hợp gửi bài.' }}
+      empty={{ icon: Icons.post, title: 'Nguồn này chưa có tài liệu nào', description: 'Lấy từ website, nhập thủ công hoặc tích hợp đồng bộ ở tab “Khóa và tài liệu”.' }}
       columns={[
         {
           id: 'title',
@@ -68,11 +87,19 @@ export function SourceArticles({ sourceId }: { sourceId: string }) {
                 {a.title}
               </span>
               <span className='text-muted-foreground truncate font-mono text-xs'>
-                {a.externalId} · {a.sourceType}
+                {kindOf(a.sourceType) === 'crawl' && a.url ? a.url : `${a.externalId} · ${a.sourceType}`}
                 {a.category ? ` · ${a.category}` : ''}
               </span>
             </div>
           )
+        },
+        {
+          id: 'kind',
+          header: 'Loại',
+          cell: (a) => {
+            const k = KIND_LABEL[kindOf(a.sourceType)];
+            return <StatusBadge label={k.label} tone={k.tone} />;
+          }
         },
         { id: 'lang', header: 'Ngôn ngữ', sortKey: 'language', cell: (a) => <span className='uppercase'>{a.language}</span> },
         { id: 'status', header: 'Trạng thái', sortKey: 'status', cell: (a) => <StatusBadge status={a.status} /> },

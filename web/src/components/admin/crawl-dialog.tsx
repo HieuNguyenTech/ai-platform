@@ -37,18 +37,26 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
       }),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ['articles', sourceId] });
+      qc.invalidateQueries({ queryKey: ['article-counts', sourceId] });
       qc.invalidateQueries({ queryKey: ['source', sourceId] });
-      setResults(r.results);
       const ok = r.results.filter((x) => x.status === 'accepted').length;
-      if (ok) toast.success(`Đã lấy ${ok} trang. Bài đang được chia đoạn và tạo embedding.`);
-      else toast.error('Không lấy được trang nào');
+      const same = r.results.filter((x) => x.status === 'ignored').length;
+      const failed = r.results.filter((x) => x.status === 'failed');
+      if (ok || same) {
+        toast.success(ok ? `Đã lấy ${ok} trang. Bài đang được chia đoạn và tạo embedding.` : 'Nội dung không đổi so với lần lấy trước.');
+        if (failed.length) toast.warning(`${failed.length} trang không lấy được: ${failed[0].reason ?? 'lỗi không rõ'}`);
+        close();
+      } else {
+        // Không lấy được gì: giữ dialog để người dùng thấy lý do và sửa địa chỉ.
+        setResults(r.results);
+      }
     },
     onError: (e) => toast.error(e.message)
   });
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
-      <DialogContent className='flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-2xl'>
+      <DialogContent className='flex max-h-[90dvh] min-w-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-xl'>
         <DialogHeader className='flex-row items-center gap-3 border-b p-6 pb-4'>
           <span className='bg-primary/10 text-primary grid size-10 shrink-0 place-items-center rounded-xl [&>svg]:size-5'>
             <Icons.globe />
@@ -68,11 +76,11 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
             if (url.trim()) run.mutate();
           }}
         >
-          <div className='grid min-h-0 flex-1 gap-5 overflow-y-auto px-6 py-5'>
+          <div className='grid min-h-0 min-w-0 flex-1 content-start gap-5 overflow-x-hidden overflow-y-auto px-6 py-5 [&>*]:min-w-0'>
             <FormField label='Địa chỉ trang' htmlFor='crawl-url'>
               <Input id='crawl-url' type='url' value={url} onChange={(e) => setUrl(e.target.value)} placeholder='https://example.com/huong-dan/gieo-ma' />
             </FormField>
-            <div className='grid gap-4 sm:grid-cols-2'>
+            <div className='grid gap-4 sm:grid-cols-2 [&>*]:min-w-0'>
               <FormField label='Phạm vi' htmlFor='crawl-mode' hint={mode === 'site' ? 'Đi theo các link cùng tên miền, nằm trong cùng thư mục với địa chỉ trên.' : undefined}>
                 <NativeSelect id='crawl-mode' value={mode} onChange={(e) => setMode(e.target.value as 'page' | 'site')}>
                   <NativeSelectOption value='page'>Chỉ trang này</NativeSelectOption>
@@ -98,9 +106,9 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
             {results && (
               <div className='grid gap-1.5'>
                 {results.map((r) => (
-                  <div key={r.url} className={cn('rounded-lg border p-2 text-sm', r.status === 'failed' && 'border-destructive/50 bg-destructive/5')}>
+                  <div key={r.url} className={cn('min-w-0 rounded-lg border p-2 text-sm', r.status === 'failed' && 'border-destructive/50 bg-destructive/5')}>
                     <div className='truncate font-medium'>{r.title || r.url}</div>
-                    <div className='text-muted-foreground truncate text-xs'>
+                    <div className='text-muted-foreground text-xs break-all'>
                       {r.url} · {r.status === 'accepted' ? 'đã nhận' : r.status === 'ignored' ? 'không đổi' : <span className='text-destructive'>{r.reason}</span>}
                     </div>
                   </div>

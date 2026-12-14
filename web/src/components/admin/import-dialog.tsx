@@ -110,6 +110,7 @@ export function ImportDialog({ sourceId, open, onClose }: { sourceId: string; op
     },
     onSuccess: (results) => {
       qc.invalidateQueries({ queryKey: ['articles', sourceId] });
+      qc.invalidateQueries({ queryKey: ['article-counts', sourceId] });
       qc.invalidateQueries({ queryKey: ['source', sourceId] });
       const ok = results.filter((r) => r.status === 'accepted').length;
       if (ok === results.length) {
