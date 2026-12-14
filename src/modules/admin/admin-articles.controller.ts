@@ -28,6 +28,12 @@ import { MANUAL_SOURCE_TYPE, ManualDoc, toIngestItem } from './manual-import';
 const MAX_IMPORT_DOCS = 20;
 const MAX_CRAWL_PAGES = 30;
 const WEB_SOURCE_TYPE = 'web';
+/** Loại tài liệu của nguồn: crawl từ website, nhập thủ công, hoặc đồng bộ từ hệ thống khác (mọi sourceType còn lại). */
+const KINDS: Record<string, string> = {
+  crawl: `a.source_type = '${WEB_SOURCE_TYPE}'`,
+  manual: `a.source_type = '${MANUAL_SOURCE_TYPE}'`,
+  sync: `a.source_type NOT IN ('${WEB_SOURCE_TYPE}','${MANUAL_SOURCE_TYPE}')`,
+};
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const ID = (v: string) => {
@@ -110,6 +116,19 @@ export class AdminArticlesController {
     return { results };
   }
 
+  /** Số bài (chưa xóa) theo từng loại tài liệu, để hiện trên các tab. */
+  @Get('sources/:id/article-counts')
+  async counts(@Param('id') sourceId: string) {
+    const { rows } = await this.pool.query(
+      `SELECT count(*) FILTER (WHERE ${KINDS.sync})::int AS sync,
+              count(*) FILTER (WHERE ${KINDS.crawl})::int AS crawl,
+              count(*) FILTER (WHERE ${KINDS.manual})::int AS manual
+         FROM articles a WHERE a.source_id=$1 AND a.status <> 'deleted'`,
+      [sourceId],
+    );
+    return rows[0] as { sync: number; crawl: number; manual: number };
+  }
+
   @Get('sources/:id/articles')
   async list(@Param('id') sourceId: string, @Query() q: Record<string, unknown>) {
     const p = parseList(
@@ -120,9 +139,11 @@ export class AdminArticlesController {
     );
     const status = qs(q.status);
     if (status && !STATUSES.includes(status)) throw new BadRequestException('invalid status');
+    const kind = qs(q.kind);
+    if (kind && !KINDS[kind]) throw new BadRequestException('invalid kind');
     const where = `a.source_id=$1 AND ($2::text IS NULL OR a.status=$2) AND ($3::text IS NULL OR a.language=$3)
        AND ($4::text IS NULL OR a.title ILIKE $4 OR a.external_id ILIKE $4)
-       AND ($2::text IS NOT NULL OR a.status <> 'deleted')`;
+       AND ($2::text IS NOT NULL OR a.status <> 'deleted')${kind ? ` AND ${KINDS[kind]}` : ''}`;
     const params = [sourceId, status, qs(q.language), p.like];
     const [rows, total] = await Promise.all([
       this.pool.query(
