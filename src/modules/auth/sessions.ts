@@ -16,6 +16,9 @@ export interface AdminUser {
   username: string;
   name: string;
   role: Role;
+  /** null = quản trị nền tảng (thấy mọi doanh nghiệp); có giá trị = chỉ thấy dữ liệu của doanh nghiệp đó. */
+  tenantId: string | null;
+  tenantName?: string | null;
 }
 
 export const SESSION_DAYS = 7;
@@ -47,8 +50,9 @@ export async function lookupSession(pool: Pool, token: string): Promise<AdminUse
   const hit = sessionCache.get(th);
   if (hit) return hit;
   const { rows } = await pool.query(
-    `SELECT u.id, u.username, u.name, u.role FROM user_sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.active`,
+    `SELECT u.id, u.username, u.name, u.role, u.tenant_id AS "tenantId", t.name AS "tenantName"
+       FROM user_sessions s JOIN users u ON u.id = s.user_id LEFT JOIN tenants t ON t.id = u.tenant_id
+      WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.active AND (u.tenant_id IS NULL OR t.active)`,
     [th],
   );
   if (!rows[0]) return null;
@@ -80,10 +84,12 @@ export function requiredRole(method: string, rawUrl: string): Role {
   const m = method.toUpperCase();
   // Tài khoản của chính mình (xem, đổi mật khẩu, đăng xuất): ai cũng được.
   if (/\/admin\/me(\/|$)/.test(path)) return 'viewer';
-  if (/\/admin\/(users|audit)(\/|$)/.test(path)) return 'admin';
+  if (/\/admin\/(users|audit|tenants)(\/|$)/.test(path)) return 'admin';
   if (/\/secret$|\/rotate-secret$|\/public-key$|\/rotate-key$/.test(path)) return 'admin';
   if (m === 'POST' && /\/admin\/sources$/.test(path)) return 'admin';
   if (m === 'DELETE' && /\/admin\/(collections|sources)\/[^/]+$/.test(path)) return 'admin';
+  // Công cụ gọi API ngoài kèm khóa bí mật: chỉ admin được tạo, sửa, xóa, thử.
+  if (m !== 'GET' && m !== 'HEAD' && /\/admin\/tools(\/|$)/.test(path)) return 'admin';
   if (m === 'GET' || m === 'HEAD') return 'viewer';
   return 'editor';
 }

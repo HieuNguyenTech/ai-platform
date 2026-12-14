@@ -23,7 +23,7 @@ import { activeNav, NAV_GROUPS } from './nav';
 export function AppSidebar() {
   const active = activeNav(usePathname());
   const me = useMe().data;
-  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.adminOnly || me?.role === 'admin') })).filter((g) => g.items.length);
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (!i.adminOnly || me?.role === 'admin') && !(i.platformOnly && me?.tenantId)) })).filter((g) => g.items.length);
   return (
     <Sidebar collapsible='icon' variant='inset'>
       <SidebarHeader>
@@ -62,7 +62,8 @@ export function AppSidebar() {
         {me && (
           <div className='text-muted-foreground px-2 text-xs group-data-[collapsible=icon]:hidden'>
             <span className='text-foreground block truncate font-medium'>{me.name}</span>
-            {ROLE_LABEL[me.role]}
+            {me.tenantId || me.role !== 'admin' ? ROLE_LABEL[me.role] : 'Super admin'}
+            {me.tenantName && <span className='block truncate'>{me.tenantName}</span>}
           </div>
         )}
         <form action={logout}>

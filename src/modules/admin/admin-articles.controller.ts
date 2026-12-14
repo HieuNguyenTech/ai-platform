@@ -22,9 +22,12 @@ import { AdminKeyGuard } from '../auth/key.guards';
 import { SourcesService } from '../auth/sources.service';
 import { EmbedderService } from '../ingestion/embedder.service';
 import { IngestionService } from '../ingestion/ingestion.service';
+import { crawl, crawlId } from './crawler';
 import { MANUAL_SOURCE_TYPE, ManualDoc, toIngestItem } from './manual-import';
 
 const MAX_IMPORT_DOCS = 20;
+const MAX_CRAWL_PAGES = 30;
+const WEB_SOURCE_TYPE = 'web';
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const ID = (v: string) => {
@@ -67,6 +70,43 @@ export class AdminArticlesController {
         results.push({ title: String(doc?.title ?? ''), status: 'failed' as const, reason: (e as Error).message });
       }
     }
+    return { results };
+  }
+
+  /**
+   * Crawl nội dung từ website khác về nguồn này. Mỗi trang là một bài (sourceType "web", mã theo URL nên crawl lại là cập nhật),
+   * lưu metadata.url để chatbot dẫn chứng khi trả lời bằng đúng trang đó.
+   */
+  @Post('sources/:id/crawl')
+  async crawlSite(
+    @Param('id') sourceId: string,
+    @Body() body: { url?: string; mode?: 'page' | 'site'; maxPages?: number; category?: string; tags?: string[] },
+  ) {
+    const source = await this.sources.findActive(sourceId);
+    if (!source) throw new NotFoundException('Nguồn không tồn tại hoặc đã tắt');
+    if (!isStr(body?.url) || !body.url.trim()) throw new BadRequestException('Cần nhập URL');
+    const mode = body.mode === 'site' ? 'site' : 'page';
+    const maxPages = mode === 'site' ? Math.min(Math.max(Number(body.maxPages) || 10, 1), MAX_CRAWL_PAGES) : 1;
+    const category = isStr(body.category) && body.category.trim() ? body.category.trim() : null;
+    const tags = Array.isArray(body.tags) ? body.tags.filter(isStr).map((t) => t.trim()).filter(Boolean) : [];
+    const results: { url: string; title: string; status: string; reason?: string }[] = [];
+    const { skipped } = await crawl(body.url.trim(), { mode, maxPages }, async (page) => {
+      const now = new Date();
+      const item = {
+        id: crawlId(page.url),
+        title: page.title,
+        content: page.html,
+        language: page.language === 'en' ? 'en' : 'vi',
+        category,
+        metadata: { crawled: true, url: page.url, ...(tags.length ? { tags } : {}) },
+        publishedAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+        version: now.getTime(),
+      };
+      const [r] = await this.ingestion.ingest(source, WEB_SOURCE_TYPE, [item]);
+      results.push({ url: page.url, title: page.title, ...r });
+    });
+    for (const s of skipped) results.push({ url: s.url, title: '', status: 'failed', reason: s.reason });
     return { results };
   }
 

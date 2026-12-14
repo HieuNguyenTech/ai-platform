@@ -2,7 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { paginated, parseList, qs } from '../../common/pagination';
 import { randomBytes } from 'node:crypto';
 import { Pool } from 'pg';
+import { keyCache } from '../../common/cache';
 import { sourceUsageSql } from '../../common/storage';
+import { currentTenant, tenantScope } from '../../common/tenant';
 import { InjectPool } from '../../db/db.module';
 
 export interface Source {
@@ -29,9 +31,10 @@ export class SourcesService {
   async create(sourceId: string, name: string) {
     const secret = randomBytes(32).toString('hex');
     await this.pool.query(
-      `INSERT INTO sources (source_id, name, secret) VALUES ($1, $2, $3)`,
-      [sourceId, name, secret],
+      `INSERT INTO sources (source_id, name, secret, tenant_id) VALUES ($1, $2, $3, $4)`,
+      [sourceId, name, secret, currentTenant()],
     );
+    keyCache.clear(); // phạm vi nguồn của các chatbot thuộc doanh nghiệp này đã đổi
     return { sourceId, name, secret };
   }
 
@@ -74,7 +77,7 @@ export class SourcesService {
 
   async list(q: Record<string, unknown>) {
     const p = parseList(q, { name: 's.name', sourceId: 's.source_id', createdAt: 's.created_at', articles: '"articleCount"', size: '"sizeBytes"' }, 'createdAt.desc', 's.id DESC');
-    const where = `($1::text IS NULL OR s.name ILIKE $1 OR s.source_id ILIKE $1) AND ($2::text IS NULL OR s.status = $2)`;
+    const where = `($1::text IS NULL OR s.name ILIKE $1 OR s.source_id ILIKE $1) AND ($2::text IS NULL OR s.status = $2) AND ${tenantScope('s.tenant_id')}`;
     const params = [p.like, qs(q.status)];
     const [rows, total] = await Promise.all([
       this.pool.query(

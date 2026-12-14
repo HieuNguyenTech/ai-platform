@@ -12,6 +12,8 @@ import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { AnalyticsView } from '@/components/admin/analytics-view';
+import { useMe } from '@/hooks/use-me';
 import { api, type Collection, type Paginated, type ServerStats, type Source, type Status, type StatusCount } from '@/lib/api';
 import { formatBytes, formatNumber, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -63,7 +65,7 @@ function GettingStarted({ steps }: { steps: { title: string; description: string
   );
 }
 
-export default function OverviewPage() {
+function PlatformOverview() {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const status = useQuery({ queryKey: ['status'], queryFn: () => api<Status>('status'), refetchInterval: 15_000 });
@@ -214,4 +216,19 @@ export default function OverviewPage() {
       </Section>
     </>
   );
+}
+
+/** Tài khoản doanh nghiệp không có quyền xem trạng thái máy chủ, nên trang chủ của họ là thống kê chatbot. */
+export default function OverviewPage() {
+  const me = useMe();
+  if (me.isLoading) return null;
+  if (me.data?.tenantId) {
+    return (
+      <>
+        <PageHeader icon={Icons.chart} title='Tổng quan' description='Hoạt động chatbot của doanh nghiệp bạn.' />
+        <AnalyticsView />
+      </>
+    );
+  }
+  return <PlatformOverview />;
 }

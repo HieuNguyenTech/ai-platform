@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { getConfig } from '../../common/config';
 import { markEvalQuery } from '../../common/eval-context';
+import { slugScope } from '../../common/tenant';
 import { paginated, parseList, qs } from '../../common/pagination';
 import { InjectPool } from '../../db/db.module';
 import { ChatSettingsService } from '../chat/chat-settings.service';
@@ -64,7 +65,7 @@ export class EvaluationService {
 
   async listCases(q: Record<string, unknown>) {
     const p = parseList(q, { created: 'created_at', question: 'question' }, 'created.desc');
-    const where = `($1::text IS NULL OR question ILIKE $1) AND ($2::text IS NULL OR collection_slug = $2)`;
+    const where = `($1::text IS NULL OR question ILIKE $1) AND ($2::text IS NULL OR collection_slug = $2) AND ${slugScope('collection_slug')}`;
     const params = [p.like, qs(q.slug)];
     const [rows, total] = await Promise.all([
       this.pool.query(
@@ -247,7 +248,7 @@ export class EvaluationService {
 
   async listRuns(q: Record<string, unknown>) {
     const p = parseList(q, { started: 'started_at', passed: 'passed' }, 'started.desc');
-    const where = `($1::text IS NULL OR collection_slug = $1)`;
+    const where = `($1::text IS NULL OR collection_slug = $1) AND ${slugScope('collection_slug')}`;
     const params = [qs(q.slug)];
     const [rows, total] = await Promise.all([
       this.pool.query(

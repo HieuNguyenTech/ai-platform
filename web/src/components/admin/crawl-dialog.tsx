@@ -1,0 +1,125 @@
+'use client';
+
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { api } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import { FormField, splitList } from './form-field';
+
+type Result = { url: string; title: string; status: 'accepted' | 'ignored' | 'failed'; reason?: string };
+
+/** Crawl nội dung từ website khác vào nguồn; mỗi trang giữ lại URL để chatbot dẫn chứng. */
+export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; open: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [url, setUrl] = useState('');
+  const [mode, setMode] = useState<'page' | 'site'>('page');
+  const [maxPages, setMaxPages] = useState('10');
+  const [category, setCategory] = useState('');
+  const [tags, setTags] = useState('');
+  const [results, setResults] = useState<Result[] | null>(null);
+
+  const close = () => {
+    setResults(null);
+    onClose();
+  };
+
+  const run = useMutation({
+    mutationFn: () =>
+      api<{ results: Result[] }>(`sources/${encodeURIComponent(sourceId)}/crawl`, {
+        method: 'POST',
+        body: { url: url.trim(), mode, maxPages: Number(maxPages) || 10, category: category.trim() || undefined, tags: splitList(tags) }
+      }),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['articles', sourceId] });
+      qc.invalidateQueries({ queryKey: ['source', sourceId] });
+      setResults(r.results);
+      const ok = r.results.filter((x) => x.status === 'accepted').length;
+      if (ok) toast.success(`Đã lấy ${ok} trang. Bài đang được chia đoạn và tạo embedding.`);
+      else toast.error('Không lấy được trang nào');
+    },
+    onError: (e) => toast.error(e.message)
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && close()}>
+      <DialogContent className='flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-2xl'>
+        <DialogHeader className='flex-row items-center gap-3 border-b p-6 pb-4'>
+          <span className='bg-primary/10 text-primary grid size-10 shrink-0 place-items-center rounded-xl [&>svg]:size-5'>
+            <Icons.globe />
+          </span>
+          <div className='grid gap-0.5 text-left'>
+            <DialogTitle>Lấy dữ liệu từ website</DialogTitle>
+            <DialogDescription>
+              Mỗi trang thành một bài của nguồn <span className='font-mono'>{sourceId}</span>. Khi chatbot trả lời dựa vào bài nào, câu trả lời kèm dẫn chứng là link trang đó.
+            </DialogDescription>
+          </div>
+        </DialogHeader>
+
+        <form
+          className='flex min-h-0 flex-1 flex-col'
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (url.trim()) run.mutate();
+          }}
+        >
+          <div className='grid min-h-0 flex-1 gap-5 overflow-y-auto px-6 py-5'>
+            <FormField label='Địa chỉ trang' htmlFor='crawl-url'>
+              <Input id='crawl-url' type='url' value={url} onChange={(e) => setUrl(e.target.value)} placeholder='https://example.com/huong-dan/gieo-ma' />
+            </FormField>
+            <div className='grid gap-4 sm:grid-cols-2'>
+              <FormField label='Phạm vi' htmlFor='crawl-mode' hint={mode === 'site' ? 'Đi theo các link cùng tên miền, nằm trong cùng thư mục với địa chỉ trên.' : undefined}>
+                <NativeSelect id='crawl-mode' value={mode} onChange={(e) => setMode(e.target.value as 'page' | 'site')}>
+                  <NativeSelectOption value='page'>Chỉ trang này</NativeSelectOption>
+                  <NativeSelectOption value='site'>Trang này và các trang liên kết</NativeSelectOption>
+                </NativeSelect>
+              </FormField>
+              {mode === 'site' && (
+                <FormField label='Số trang tối đa' htmlFor='crawl-max' hint='Tối đa 30 trang mỗi lần.'>
+                  <Input id='crawl-max' type='number' min={1} max={30} value={maxPages} onChange={(e) => setMaxPages(e.target.value)} />
+                </FormField>
+              )}
+              <FormField label='Danh mục' htmlFor='crawl-cat' optional>
+                <Input id='crawl-cat' value={category} onChange={(e) => setCategory(e.target.value)} />
+              </FormField>
+              <FormField label='Thẻ' htmlFor='crawl-tags' optional>
+                <Input id='crawl-tags' value={tags} onChange={(e) => setTags(e.target.value)} placeholder='lúa, ngô' />
+              </FormField>
+            </div>
+            <p className='text-muted-foreground text-xs'>
+              Chỉ lấy website công khai, tuân theo robots.txt. Hãy chắc bạn có quyền dùng nội dung đó. Lấy lại cùng địa chỉ sẽ cập nhật bài cũ.
+            </p>
+
+            {results && (
+              <div className='grid gap-1.5'>
+                {results.map((r) => (
+                  <div key={r.url} className={cn('rounded-lg border p-2 text-sm', r.status === 'failed' && 'border-destructive/50 bg-destructive/5')}>
+                    <div className='truncate font-medium'>{r.title || r.url}</div>
+                    <div className='text-muted-foreground truncate text-xs'>
+                      {r.url} · {r.status === 'accepted' ? 'đã nhận' : r.status === 'ignored' ? 'không đổi' : <span className='text-destructive'>{r.reason}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className='m-0 px-6 py-4'>
+            <Button type='button' variant='outline' onClick={close}>
+              {results ? 'Đóng' : 'Hủy'}
+            </Button>
+            <Button type='submit' disabled={!url.trim() || run.isPending}>
+              {run.isPending ? <Icons.spinner className='animate-spin' /> : <Icons.download />}
+              {run.isPending ? 'Đang lấy dữ liệu…' : 'Lấy dữ liệu'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

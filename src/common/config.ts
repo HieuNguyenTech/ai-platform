@@ -15,6 +15,12 @@ export interface AppConfig {
   /** Chu kỳ tự quét log đưa câu hỏi vào hàng đợi huấn luyện (ms); 0 = tắt, chỉ quét khi bấm nút. */
   trainingCollectMs: number;
   /** false | số tầng proxy tin cậy | true. Cần khi chạy sau nginx/Docker để req.ip là IP người dùng thật. */
+  /** true = cho phép công cụ (Tool Registry) gọi vào mạng nội bộ/loopback. Mặc định chặn để tránh SSRF. */
+  toolAllowPrivate: boolean;
+  /** Model trích ghi nhớ (endpoint tương thích OpenAI). Bỏ trống = dùng chính app Dify của chatbot. */
+  memoryLlmBaseUrl: string;
+  memoryLlmApiKey: string;
+  memoryLlmModel: string;
   trustProxy: boolean | number;
   jobMaxAttempts: number;
   pipelineVersion: number;
@@ -67,6 +73,10 @@ export function getConfig(): AppConfig {
       const ms = num(e.TRAINING_COLLECT_MS, 60_000);
       return ms <= 0 ? 0 : Math.max(10_000, ms);
     })(),
+    toolAllowPrivate: e.TOOL_ALLOW_PRIVATE === "true",
+    memoryLlmBaseUrl: (e.MEMORY_LLM_BASE_URL ?? "").replace(/\/+$/, ""),
+    memoryLlmApiKey: e.MEMORY_LLM_API_KEY ?? "",
+    memoryLlmModel: e.MEMORY_LLM_MODEL ?? "",
     trustProxy: e.TRUST_PROXY === 'true' ? true : /^\d+$/.test(e.TRUST_PROXY ?? '') ? Number(e.TRUST_PROXY) : false,
     jobMaxAttempts: num(e.JOB_MAX_ATTEMPTS, 5),
     pipelineVersion: num(e.PIPELINE_VERSION, 2),

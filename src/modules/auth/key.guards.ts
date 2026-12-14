@@ -5,6 +5,7 @@ import { lookupSession, requiredRole, ROLE_RANK, type AdminUser } from './sessio
 import { getConfig } from '../../common/config';
 import { safeEqual } from '../../common/text';
 import { CollectionsService } from '../collections/collections.service';
+import { authorizeTenant } from './tenant-access';
 
 function bearer(req: { headers: Record<string, string | string[] | undefined> }): string {
   const v = req.headers['authorization'];
@@ -27,7 +28,7 @@ export class AdminKeyGuard implements CanActivate {
     const session = req.headers['x-session'];
     let user: AdminUser | null = null;
     if (key && typeof gotKey === 'string' && safeEqual(key, gotKey)) {
-      user = { id: null, username: 'api-key', name: 'Khóa API', role: 'admin' };
+      user = { id: null, username: 'api-key', name: 'Khóa API', role: 'admin', tenantId: null };
     } else if (typeof session === 'string') {
       user = await lookupSession(this.pool, session);
     }
@@ -35,6 +36,7 @@ export class AdminKeyGuard implements CanActivate {
     if (ROLE_RANK[user.role] < ROLE_RANK[requiredRole(req.method, req.url)]) {
       throw new ForbiddenException('Bạn không có quyền thực hiện thao tác này');
     }
+    await authorizeTenant(this.pool, user, req);
     req.adminUser = user;
     return true;
   }

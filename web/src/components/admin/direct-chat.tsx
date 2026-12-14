@@ -6,7 +6,25 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { api, type ChatSettings } from '@/lib/api';
 
-type Msg = { role: 'user' | 'assistant' | 'error'; text: string };
+/** Biến URL trong câu trả lời thành link bấm được (mở tab mới). */
+function Linkified({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(https?:\/\/[^\s<>)]+[^\s<>).,;:!?])/g).map((part, i) =>
+        i % 2 ? (
+          <a key={i} href={part} target='_blank' rel='noreferrer' className='text-primary break-all underline underline-offset-2'>
+            {part}
+          </a>
+        ) : (
+          part
+        )
+      )}
+    </>
+  );
+}
+
+type Citation = { articleId: number; title: string; url: string | null };
+type Msg = { role: 'user' | 'assistant' | 'error'; text: string; citations?: Citation[] };
 
 /**
  * Khung chat thử luôn mở trên trang chatbot. Gọi qua API admin nên không cần khóa công khai hay Origin.
@@ -38,12 +56,12 @@ export function DirectChatPanel({ slug, settings }: { slug: string; settings?: C
     setMessages((m) => [...m, { role: 'user', text: message }]);
     setLoading(true);
     try {
-      const r = await api<{ answer: string; conversationId: string }>(`collections/${encodeURIComponent(slug)}/chat/test`, {
+      const r = await api<{ answer: string; conversationId: string; citations?: Citation[] }>(`collections/${encodeURIComponent(slug)}/chat/test`, {
         method: 'POST',
         body: { message, conversationId }
       });
       setConversationId(r.conversationId);
-      setMessages((m) => [...m, { role: 'assistant', text: r.answer || '(không có câu trả lời)' }]);
+      setMessages((m) => [...m, { role: 'assistant', text: r.answer || '(không có câu trả lời)', citations: r.citations }]);
     } catch (e) {
       setMessages((m) => [...m, { role: 'error', text: e instanceof Error ? e.message : 'Không gửi được câu hỏi' }]);
     } finally {
@@ -133,7 +151,19 @@ export function DirectChatPanel({ slug, settings }: { slug: string; settings?: C
               ) : (
                 <div key={i} className='flex items-end gap-2'>
                   {avatar}
-                  <div className={`${bubble} bg-background rounded-bl-md ring-1 ring-border`}>{m.text}</div>
+                  <div className={`${bubble} bg-background rounded-bl-md ring-1 ring-border`}>
+                    <Linkified text={m.text} />
+                    {!!m.citations?.filter((c) => !c.url || !m.text.includes(c.url)).length && (
+                      <div className='text-muted-foreground mt-2 grid gap-0.5 border-t pt-2 text-xs'>
+                        <span className='font-medium'>Nguồn tham khảo</span>
+                        {m.citations.filter((c) => !c.url || !m.text.includes(c.url)).map((c) => (
+                          <a key={c.articleId} href={c.url ?? undefined} target='_blank' rel='noreferrer' className={c.url ? 'text-primary underline underline-offset-2' : ''}>
+                            {c.title}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )
             )}

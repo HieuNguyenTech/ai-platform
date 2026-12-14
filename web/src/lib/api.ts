@@ -259,10 +259,73 @@ export type ServerStats = {
 
 export type Role = 'admin' | 'editor' | 'viewer';
 export const ROLE_LABEL: Record<Role, string> = { admin: 'Quản trị viên', editor: 'Biên tập viên', viewer: 'Chỉ xem' };
-export type Me = { id: string | null; username: string; name: string; role: Role };
-export type UserRow = { id: string; username: string; name: string; role: Role; active: boolean; createdAt: string; lastLoginAt: string | null };
+export type Me = { id: string | null; username: string; name: string; role: Role; tenantId: string | null; tenantName?: string | null };
+export type UserRow = { id: string; username: string; name: string; role: Role; active: boolean; tenantId: string | null; tenantName: string | null; createdAt: string; lastLoginAt: string | null };
 export type AuditRow = { id: string; username: string; action: string; target: string; status: number | null; ip: string | null; createdAt: string };
 
 export type PageMeta = { total: number; page: number; limit: number; totalPages: number };
 /** Dạng trả về của mọi API danh sách. */
 export type Paginated<T> = { data: T[]; meta: PageMeta };
+
+export type ToolParamType = 'string' | 'number' | 'integer' | 'boolean';
+export type ToolParamIn = 'path' | 'query' | 'body';
+export type ToolParam = { name: string; type: ToolParamType; description: string; required: boolean; in: ToolParamIn };
+
+export type Tool = {
+  id: string;
+  name: string;
+  description: string;
+  method: string;
+  url: string;
+  params: ToolParam[];
+  timeoutMs: number;
+  enabled: boolean;
+  hasHeaders: boolean;
+  slugs: string[];
+  calls7d: number;
+  errors7d: number;
+  createdAt: string;
+};
+
+export type ToolCall = {
+  id: string;
+  toolId: string | null;
+  toolName: string;
+  slug: string | null;
+  source: 'bot' | 'test';
+  input: Record<string, unknown> | null;
+  ok: boolean;
+  httpStatus: number | null;
+  outputPreview: string | null;
+  errorMessage: string | null;
+  latencyMs: number | null;
+  createdAt: string;
+};
+
+export type ToolResult = { ok: boolean; status: number | null; data: unknown; error?: string; latencyMs: number };
+
+export type MemorySetting = { slug: string; name: string; memoryEnabled: boolean; rules: string; fieldCount: number; users: number };
+export type MemoryFieldDef = { key: string; label: string; description: string };
+export type MemoryDoc = { slug: string; userRef: string; data: Record<string, string>; hasPrev: boolean; updatedAt: string };
+
+export type Tenant = { id: string; slug: string; name: string; active: boolean; createdAt: string; users: number; collections: number; sources: number };
+export type TenantResources = {
+  collections: { slug: string; name: string; tenantId: string | null }[];
+  sources: { sourceId: string; name: string; tenantId: string | null }[];
+};
+
+type Totals = { messages: number; conversations: number; users: number; errors: number; tokens: number; avgLatencyMs: number; p95LatencyMs: number; helpful: number; unhelpful: number; helpfulRate: number | null; errorRate: number | null };
+export type AnalyticsOverview = {
+  days: number;
+  slug: string | null;
+  totals: Totals;
+  previous: Totals;
+  unanswered: { total: number; unanswered: number; rate: number | null };
+  unansweredPrevious: { total: number; unanswered: number; rate: number | null };
+  daily: { date: string; messages: number; conversations: number; tokens: number; errors: number; unhelpful: number }[];
+  topQuestions: { query: string; count: number; unhelpful: number; lastAt: string }[];
+  bots: { slug: string; name: string; messages: number; errors: number; tokens: number; helpful: number; unhelpful: number }[];
+  training: { open: number; byCause: { cause: string; items: number; occurrences: number }[] };
+  evaluation: { slug: string; name: string; label: string | null; passed: number; total: number; rate: number | null; previousRate: number | null; startedAt: string }[];
+  tools: { name: string; calls: number; errors: number; avgLatencyMs: number }[];
+};

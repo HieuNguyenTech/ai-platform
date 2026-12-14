@@ -12,9 +12,13 @@ import { MediaModule } from './modules/media/media.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { TrainingModule } from './modules/training/training.module';
 import { SearchModule } from './modules/search/search.module';
+import { MemoryModule } from "./modules/memory/memory.module";
+import { AnalyticsModule } from "./modules/analytics/analytics.module";
+import { TenantsModule } from "./modules/tenants/tenants.module";
+import { ToolsModule } from "./modules/tools/tools.module";
 import { EvaluationModule } from './modules/evaluation/evaluation.module';
 
 @Module({
-  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule, ChatModule, MediaModule, TrainingModule, EvaluationModule],
+  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule, ChatModule, MediaModule, TrainingModule, EvaluationModule, ToolsModule, MemoryModule, TenantsModule, AnalyticsModule],
 })
 export class AppModule {}

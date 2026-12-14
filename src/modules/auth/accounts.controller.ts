@@ -59,7 +59,7 @@ export class AuthController {
     if (!this.loginLimiter.take(`${req.ip}|${username.toLowerCase()}`)) throw new HttpException('Thử quá nhiều lần, vui lòng đợi một phút.', 429);
     try {
       const r = await this.users.login(username, password);
-      await this.users.audit({ userId: r.user.id, username: r.user.username, action: 'LOGIN', target: 'login', status: 200, ip: req.ip });
+      await this.users.audit({ userId: r.user.id, username: r.user.username, action: 'LOGIN', target: 'login', status: 200, ip: req.ip, tenantId: r.user.tenantId });
       return r;
     } catch (e) {
       await this.users.audit({ userId: null, username: username.slice(0, 50).toLowerCase(), action: 'LOGIN', target: 'login failed', status: 401, ip: req.ip });
@@ -166,6 +166,6 @@ export class AuditInterceptor implements NestInterceptor {
     const u = req.adminUser;
     const url = req.url.split('?')[0];
     if (!u || req.method === 'GET' || req.method === 'HEAD' || /\/admin\/me\/logout$|\/chat\/test$/.test(url)) return;
-    void this.users.audit({ userId: u.id, username: u.username, action: req.method, target: url, status, ip: req.ip });
+    void this.users.audit({ userId: u.id, username: u.username, action: req.method, target: url, status, ip: req.ip, tenantId: u.tenantId });
   }
 }

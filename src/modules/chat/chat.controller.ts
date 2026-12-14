@@ -169,7 +169,7 @@ export class ChatController {
       }
       if (last?.type === 'error') throw new HttpException(last.message, 502);
       const done = last as Extract<ChatEvent, { type: 'done' }>;
-      return reply.send({ answer, conversationId: done.conversationId, messageId: done.messageId, usage: done.usage });
+      return reply.send({ answer, conversationId: done.conversationId, messageId: done.messageId, usage: done.usage, citations: done.citations });
     }
 
     reply.hijack();
@@ -287,7 +287,7 @@ export class ChatAdminController {
     }
     if (last?.type === 'error') throw new HttpException(last.message, 502);
     const done = last as Extract<ChatEvent, { type: 'done' }>;
-    return { answer, conversationId: done.conversationId, messageId: done.messageId, usage: done.usage };
+    return { answer, conversationId: done.conversationId, messageId: done.messageId, usage: done.usage, citations: done.citations };
   }
 
   @Get('chat/messages')

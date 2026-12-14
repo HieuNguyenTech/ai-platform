@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { getConfig } from '../../common/config';
+import { slugScope } from '../../common/tenant';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { paginated, parseList, qs } from '../../common/pagination';
@@ -153,7 +154,8 @@ export class TrainingService implements OnApplicationBootstrap, OnApplicationShu
     const cause = qs(q.cause);
     if (cause && !(CAUSES as readonly string[]).includes(cause)) throw new BadRequestException('cause không hợp lệ');
     const where = `($1::text IS NULL OR query ILIKE $1) AND ($2::text IS NULL OR collection_slug = $2)
-       AND ($3::text IS NULL OR source = $3) AND ($4::text = 'all' OR status = $4) AND ($5::text IS NULL OR cause = $5)`;
+       AND ($3::text IS NULL OR source = $3) AND ($4::text = 'all' OR status = $4) AND ($5::text IS NULL OR cause = $5)
+       AND ${slugScope('collection_slug')}`;
     const params = [p.like, qs(q.slug), source, status, cause];
     const [rows, total] = await Promise.all([
       this.pool.query(
@@ -171,7 +173,7 @@ export class TrainingService implements OnApplicationBootstrap, OnApplicationShu
 
   async counts(slug?: string) {
     const { rows } = await this.pool.query(
-      `SELECT status, source, count(*)::int AS n FROM training_items WHERE ($1::text IS NULL OR collection_slug = $1) GROUP BY status, source`,
+      `SELECT status, source, count(*)::int AS n FROM training_items WHERE ($1::text IS NULL OR collection_slug = $1) AND ${slugScope('collection_slug')} GROUP BY status, source`,
       [slug || null],
     );
     return rows;
@@ -182,7 +184,7 @@ export class TrainingService implements OnApplicationBootstrap, OnApplicationShu
     const { rows } = await this.pool.query(
       `SELECT COALESCE(cause, 'unknown') AS cause, suggested_action AS "suggestedAction",
               count(*)::int AS items, COALESCE(sum(occurrences), 0)::int AS occurrences
-         FROM training_items WHERE status = 'open' AND ($1::text IS NULL OR collection_slug = $1)
+         FROM training_items WHERE status = 'open' AND ($1::text IS NULL OR collection_slug = $1) AND ${slugScope('collection_slug')}
         GROUP BY 1, 2 ORDER BY occurrences DESC`,
       [slug || null],
     );

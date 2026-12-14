@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useListParams } from '@/hooks/use-list-params';
 import { useMe } from '@/hooks/use-me';
-import { api, ROLE_LABEL, type Paginated, type Role, type UserRow } from '@/lib/api';
+import { api, ROLE_LABEL, type Paginated, type Role, type Tenant, type UserRow } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
 
 type Editing = { mode: 'new' } | { mode: 'edit'; user: UserRow } | null;
@@ -24,6 +24,9 @@ type Editing = { mode: 'new' } | { mode: 'edit'; user: UserRow } | null;
 function UserDialog({ editing, onClose }: { editing: Editing; onClose: () => void }) {
   const qc = useQueryClient();
   const u = editing?.mode === 'edit' ? editing.user : null;
+  const me = useMe().data;
+  const isPlatform = !!me && !me.tenantId;
+  const tenants = useQuery({ queryKey: ['tenants', 'all'], queryFn: () => api<Paginated<Tenant>>('tenants?limit=100'), select: (r) => r.data, enabled: !!editing && isPlatform });
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) => (u ? api(`users/${u.id}`, { method: 'PUT', body }) : api('users', { method: 'POST', body })),
     onSuccess: () => {
@@ -43,6 +46,8 @@ function UserDialog({ editing, onClose }: { editing: Editing; onClose: () => voi
       ...(u ? {} : { username: text('username') }),
       name: text('name'),
       role: text('role'),
+      // Admin công ty không chọn được công ty: server tự gắn tài khoản mới vào công ty của họ.
+      ...(isPlatform ? { tenantId: text('tenantId') || null } : {}),
       ...(u ? { active: f.get('active') === 'on' } : {}),
       ...(password ? { password } : {})
     });
@@ -78,6 +83,18 @@ function UserDialog({ editing, onClose }: { editing: Editing; onClose: () => voi
                 ))}
               </NativeSelect>
             </FormField>
+            {isPlatform && (
+            <FormField label='Doanh nghiệp' htmlFor='tenantId' hint='Để trống = quản trị nền tảng (thấy mọi doanh nghiệp). Chọn một doanh nghiệp = chỉ thấy và sửa dữ liệu của doanh nghiệp đó.'>
+              <NativeSelect id='tenantId' name='tenantId' defaultValue={u?.tenantId ?? ''}>
+                <NativeSelectOption value=''>Quản trị nền tảng</NativeSelectOption>
+                {(tenants.data ?? []).map((t) => (
+                  <NativeSelectOption key={t.id} value={t.id}>
+                    {t.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </FormField>
+            )}
             <FormField label={u ? 'Mật khẩu mới' : 'Mật khẩu'} htmlFor='password' optional={!!u} hint='Tối thiểu 8 ký tự.'>
               <Input id='password' name='password' type='password' autoComplete='new-password' minLength={8} required={!u} />
             </FormField>
@@ -159,6 +176,7 @@ export default function UsersPage() {
               </div>
             )
           },
+          ...(me && !me.tenantId ? [{ id: 'tenant', header: 'Doanh nghiệp', cell: (r: UserRow) => r.tenantName ?? <span className='text-muted-foreground'>Super admin</span> }] : []),
           { id: 'role', header: 'Vai trò', sortKey: 'role', cell: (r) => <StatusBadge label={ROLE_LABEL[r.role]} tone={r.role === 'admin' ? 'info' : 'neutral'} /> },
           { id: 'active', header: 'Trạng thái', cell: (r) => <StatusBadge label={r.active ? 'Hoạt động' : 'Đã khóa'} tone={r.active ? 'success' : 'neutral'} /> },
           { id: 'login', header: 'Đăng nhập gần nhất', sortKey: 'lastLogin', align: 'right', cell: (r) => <span className='text-muted-foreground'>{r.lastLoginAt ? formatRelative(r.lastLoginAt) : 'Chưa bao giờ'}</span> },

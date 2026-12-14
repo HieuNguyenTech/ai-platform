@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CrawlDialog } from '@/components/admin/crawl-dialog';
 import { ImportDialog } from '@/components/admin/import-dialog';
 import Link from 'next/link';
 import { use, useState } from 'react';
@@ -287,6 +288,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
   const source = useQuery({ queryKey: ['source', id], queryFn: () => api<SourceDetail>(`sources/${encodeURIComponent(id)}`) });
   const s = source.data;
   const [importing, setImporting] = useState(false);
+  const [crawling, setCrawling] = useState(false);
 
   return (
     <>
@@ -307,6 +309,12 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
               Danh sách nguồn
             </Button>
             {s?.status === 'active' && (
+              <Button variant='outline' onClick={() => setCrawling(true)}>
+                <Icons.globe />
+                Lấy từ website
+              </Button>
+            )}
+            {s?.status === 'active' && (
               <Button onClick={() => setImporting(true)}>
                 <Icons.upload />
                 Nhập tài liệu
@@ -316,6 +324,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
         }
       />
       {s && <StorageLimit sourceId={s.sourceId} used={s.sizeBytes ?? 0} limit={s.storageLimitBytes ?? null} />}
+      {s && <CrawlDialog sourceId={s.sourceId} open={crawling} onClose={() => setCrawling(false)} />}
       {s && <ImportDialog sourceId={s.sourceId} open={importing} onClose={() => setImporting(false)} />}
       {source.error && <p className='text-destructive text-sm'>{source.error.message}</p>}
       {s && (

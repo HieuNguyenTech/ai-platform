@@ -3,14 +3,18 @@ import { paginated, parseList, qs } from '../../common/pagination';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { budgetCache } from '../../common/cache';
+import { Citation, sourcesText, takeCitations } from '../../common/citations';
 import { getConfig } from '../../common/config';
+import { slugScope } from '../../common/tenant';
 import { InjectPool } from '../../db/db.module';
+import { mergePrompt } from '../memory/extract';
+import { MemoryService } from '../memory/memory.service';
 
 export type ChatEvent =
   | { type: 'start'; conversationId: string; messageId: string }
   | { type: 'delta'; text: string }
   | { type: 'replace'; text: string }
-  | { type: 'done'; conversationId: string; messageId: string; usage?: Usage }
+  | { type: 'done'; conversationId: string; messageId: string; usage?: Usage; citations: Citation[] }
   | { type: 'error'; message: string };
 
 interface Usage {
@@ -28,6 +32,8 @@ export interface ChatArgs {
   channel: 'widget' | 'api';
   /** Prompt hệ thống của chatbot; có thì gửi sang Dify qua biến system_prompt. */
   systemPrompt?: string | null;
+  /** Khối ghi nhớ về người dùng (Memory), gửi sang Dify qua biến memory và ghép vào system_prompt. */
+  memory?: string | null;
   origin?: string;
   ip?: string;
 }
@@ -92,7 +98,10 @@ class DifyError extends Error {
 export class ChatService {
   private readonly log = new Logger(ChatService.name);
 
-  constructor(@InjectPool() private readonly pool: Pool) {}
+  constructor(
+    @InjectPool() private readonly pool: Pool,
+    private readonly memory: MemoryService,
+  ) {}
 
   /** Một lượt hỏi đáp: ghi log, gọi Dify streaming, phát lại sự kiện đã chuẩn hóa. */
   async *chat(args: ChatArgs, signal: AbortSignal): AsyncGenerator<ChatEvent> {
@@ -106,6 +115,8 @@ export class ChatService {
     yield { type: 'start', conversationId: conv.id, messageId };
 
     const turn: Turn = { answer: '', difyConversationId: conv.difyConversationId, ended: false };
+    const mem = await this.memory.recall(args.slug, args.userRef, args.channel);
+    const callArgs: ChatArgs = mem ? { ...args, systemPrompt: mergePrompt(args.systemPrompt, mem), memory: mem } : args;
     try {
       // Dify đôi khi đóng luồng giữa chừng mà không báo lỗi (thiếu message_end): thử lại một lần, thay bằng câu trả lời mới.
       for (let attempt = 0; attempt < 2 && !turn.ended; attempt++) {
@@ -114,20 +125,29 @@ export class ChatService {
           turn.answer = '';
           yield { type: 'replace', text: '' };
         }
-        yield* this.difyStream(args, turn, signal);
+        yield* this.difyStream(callArgs, turn, signal);
       }
       if (!turn.ended) {
         throw new DifyError(`Dify ngắt luồng trả lời giữa chừng (không nhận được message_end, đã nhận ${turn.answer.length} ký tự)`, 502);
       }
+      // Bài mà Dify vừa lấy qua endpoint retrieval cho đúng câu hỏi này = dẫn chứng của câu trả lời.
+      const citations = takeCitations(args.slug, args.query);
+      // Nối dòng "Nguồn" vào câu trả lời để mọi kênh (widget, Zalo, API…) đều có link. Đặt CHAT_APPEND_SOURCES=0 để tắt.
+      const extra = process.env.CHAT_APPEND_SOURCES === '0' ? '' : sourcesText(citations);
+      if (extra) {
+        turn.answer += extra;
+        yield { type: 'delta', text: extra };
+      }
       await this.pool.query(
-        `UPDATE chat_messages SET answer=$2, status='done', prompt_tokens=$3, completion_tokens=$4, total_tokens=$5, latency_ms=$6 WHERE id=$1`,
-        [messageId, turn.answer, turn.usage?.promptTokens ?? null, turn.usage?.completionTokens ?? null, turn.usage?.totalTokens ?? null, Date.now() - started],
+        `UPDATE chat_messages SET answer=$2, status='done', prompt_tokens=$3, completion_tokens=$4, total_tokens=$5, latency_ms=$6, citations=$7::jsonb WHERE id=$1`,
+        [messageId, turn.answer, turn.usage?.promptTokens ?? null, turn.usage?.completionTokens ?? null, turn.usage?.totalTokens ?? null, Date.now() - started, JSON.stringify(citations)],
       );
       await this.pool.query(`UPDATE chat_conversations SET dify_conversation_id=$2, updated_at=NOW() WHERE id=$1`, [
         conv.id,
         turn.difyConversationId,
       ]);
-      yield { type: 'done', conversationId: conv.id, messageId, usage: turn.usage };
+      this.memory.learn({ slug: args.slug, userRef: args.userRef, channel: args.channel, conversationId: conv.id, difyAppKey: args.difyAppKey });
+      yield { type: 'done', conversationId: conv.id, messageId, usage: turn.usage, citations };
     } catch (e: any) {
       const aborted = signal.aborted;
       const detail = aborted ? 'client disconnected' : String(e?.message ?? e);
@@ -225,7 +245,7 @@ export class ChatService {
   async unanswered(q: Record<string, unknown>) {
     const p = parseList(q, { count: 'count', last: '"lastAt"', top: '"bestSimilarity"' }, 'count.desc', 'min(query)');
     const where = `created_at > NOW() - INTERVAL '30 days' AND ($1::text IS NULL OR collection_slug=$1)
-       AND ($2::text IS NULL OR query ILIKE $2) AND (hits = 0 OR top_similarity < $3)`;
+       AND ($2::text IS NULL OR query ILIKE $2) AND (hits = 0 OR top_similarity < $3) AND ${slugScope('collection_slug')}`;
     const params = [qs(q.slug), p.like, UNANSWERED_BELOW];
     const [rows, total] = await Promise.all([
       this.pool.query(
@@ -260,7 +280,7 @@ export class ChatService {
       method: 'POST',
       headers: { authorization: `Bearer ${args.difyAppKey}`, 'content-type': 'application/json' },
       body: JSON.stringify({
-        inputs: args.systemPrompt ? { system_prompt: args.systemPrompt } : {},
+        inputs: { ...(args.systemPrompt ? { system_prompt: args.systemPrompt } : {}), ...(args.memory ? { memory: args.memory } : {}) },
         query: args.query,
         response_mode: 'streaming',
         conversation_id: difyConversationId ?? '',
@@ -284,7 +304,8 @@ export class ChatService {
     const p = parseList(q, { createdAt: 'm.created_at', latency: 'm.latency_ms', tokens: 'm.total_tokens' }, 'createdAt.desc', 'm.id DESC');
     const where = `($1::text IS NULL OR m.query ILIKE $1 OR m.answer ILIKE $1)
        AND ($2::text IS NULL OR m.collection_slug = $2) AND ($3::text IS NULL OR m.status = $3)
-       AND ($4::text IS NULL OR c.channel = $4) AND ($5::uuid IS NULL OR m.conversation_id = $5::uuid)`;
+       AND ($4::text IS NULL OR c.channel = $4) AND ($5::uuid IS NULL OR m.conversation_id = $5::uuid)
+       AND ${slugScope('m.collection_slug')}`;
     const conv = qs(q.conversationId);
     const params = [p.like, qs(q.slug), qs(q.status), qs(q.channel), conv && UUID_RE.test(conv) ? conv : null];
     const from = `FROM chat_messages m JOIN chat_conversations c ON c.id = m.conversation_id WHERE ${where}`;
@@ -292,7 +313,7 @@ export class ChatService {
       this.pool.query(
         `SELECT m.id, m.conversation_id AS "conversationId", m.collection_slug AS slug, m.query, m.answer, m.status,
                 m.error_message AS "errorMessage", m.total_tokens AS "totalTokens", m.latency_ms AS "latencyMs",
-                m.feedback, m.created_at AS "createdAt", c.channel, c.origin, c.user_ref AS "userRef",
+                m.feedback, m.citations, m.created_at AS "createdAt", c.channel, c.origin, c.user_ref AS "userRef",
                 (SELECT count(*)::int FROM chat_messages x WHERE x.conversation_id = m.conversation_id) AS "turnCount",
                 (SELECT count(*)::int FROM chat_messages x WHERE x.conversation_id = m.conversation_id
                     AND (x.created_at, x.id) <= (m.created_at, m.id)) AS "turnNo"
@@ -307,7 +328,7 @@ export class ChatService {
   async conversation(id: string) {
     const { rows } = await this.pool.query(
       `SELECT id, query, answer, status, error_message AS "errorMessage", total_tokens AS "totalTokens",
-              latency_ms AS "latencyMs", feedback, created_at AS "createdAt"
+              latency_ms AS "latencyMs", feedback, citations, created_at AS "createdAt"
          FROM chat_messages WHERE conversation_id=$1 ORDER BY created_at`,
       [id],
     );
@@ -323,7 +344,7 @@ export class ChatService {
               COUNT(*) FILTER (WHERE feedback=1)::int AS "helpful",
               COUNT(*) FILTER (WHERE feedback=-1)::int AS "unhelpful"
          FROM chat_messages
-        WHERE created_at > NOW() - INTERVAL '30 days' AND ($1::text IS NULL OR collection_slug=$1)
+        WHERE created_at > NOW() - INTERVAL '30 days' AND ($1::text IS NULL OR collection_slug=$1) AND ${slugScope('collection_slug')}
         GROUP BY collection_slug ORDER BY messages DESC`,
       [slug || null],
     );

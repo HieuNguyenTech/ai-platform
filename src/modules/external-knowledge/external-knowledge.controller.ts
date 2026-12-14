@@ -1,3 +1,4 @@
+import { rememberHits } from '../../common/citations';
 import { LegacyRetrievalBodyDto, RetrievalBodyDto } from '../../common/dto';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { BadRequestException, Body, Controller, HttpCode, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
@@ -61,6 +62,7 @@ export class ExternalKnowledgeController {
     const threshold = Number(body?.retrieval_setting?.score_threshold) || 0;
     const hits = await this.search.search(query, topK, filters, VISIBILITIES);
     const kept = hits.filter((h) => h.similarity >= threshold);
+    if (slug) rememberHits(slug, query, kept.map((h) => ({ articleId: h.articleId, title: h.title, url: h.url, similarity: h.similarity })));
     // Ghi lại để biết chatbot nào bị hỏi mà không tìm được nội dung (không chặn câu trả lời nếu ghi lỗi).
     if (slug && !isEvalQuery(slug, query)) {
       void this.pool

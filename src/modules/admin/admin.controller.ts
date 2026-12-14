@@ -103,7 +103,7 @@ export class AdminController {
     const saved = await this.collections.upsert(slug, body.name, rules);
     return {
       ...saved,
-      matchingArticles: await this.collections.count(rules),
+      matchingArticles: await this.collections.count(rules, saved.tenantId ?? null),
       // Dify: API Endpoint = <host>/api/v1/kb/<slug>, API Key = apiKey (chỉ hiện khi tạo mới)
       difyEndpointPath: `/api/v1/kb/${slug}`,
     };
@@ -120,7 +120,7 @@ export class AdminController {
   @Get('collections')
   async listCollections(@Query() q: Record<string, unknown>) {
     const page = await this.collections.list(q);
-    const data = await Promise.all(page.data.map(async (c) => ({ ...c, matchingArticles: await this.collections.count(c.rules) })));
+    const data = await Promise.all(page.data.map(async (c) => ({ ...c, matchingArticles: await this.collections.count(c.rules, c.tenantId ?? null) })));
     return { ...page, data };
   }
 
@@ -128,7 +128,7 @@ export class AdminController {
   async getCollection(@Param('slug') slug: string) {
     const c = await this.collections.get(slug);
     if (!c) throw new NotFoundException();
-    return { ...c, matchingArticles: await this.collections.count(c.rules) };
+    return { ...c, matchingArticles: await this.collections.count(c.rules, c.tenantId ?? null) };
   }
 
   @Delete('collections/:slug')

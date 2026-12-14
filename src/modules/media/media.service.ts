@@ -7,6 +7,7 @@ import { Pool } from 'pg';
 import { getConfig } from '../../common/config';
 import { Paginated, paginated, parseList } from '../../common/pagination';
 import { InjectPool } from '../../db/db.module';
+import { currentTenant, tenantScope } from '../../common/tenant';
 
 export interface UploadMediaInput {
   filename: string;
@@ -73,8 +74,8 @@ export class MediaService {
     await writeFile(path, content, { flag: 'wx' });
     try {
       const { rows } = await this.pool.query(
-        `INSERT INTO media (id, original_name, stored_name, mime_type, size, folder) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-        [id, originalName, storedName, input.mimeType, content.length, folder],
+        `INSERT INTO media (id, original_name, stored_name, mime_type, size, folder, tenant_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+        [id, originalName, storedName, input.mimeType, content.length, folder, currentTenant()],
       );
       return this.view(rows[0]);
     } catch (e) {
@@ -86,7 +87,7 @@ export class MediaService {
   async list(q: Record<string, unknown>): Promise<Paginated<Media>> {
     const p = parseList(q, { createdAt: 'created_at', name: 'original_name', size: 'size' }, 'createdAt.desc');
     const folder = typeof q.folder === 'string' && q.folder ? q.folder : null;
-    const where = `WHERE ($1::text IS NULL OR original_name ILIKE $1) AND ($2::text IS NULL OR folder = $2)`;
+    const where = `WHERE ($1::text IS NULL OR original_name ILIKE $1) AND ($2::text IS NULL OR folder = $2) AND ${tenantScope('tenant_id')}`;
     const [{ rows }, count] = await Promise.all([
       this.pool.query(`SELECT * FROM media ${where} ORDER BY ${p.orderBy} LIMIT $3 OFFSET $4`, [p.like, folder, p.limit, p.offset]),
       this.pool.query(`SELECT COUNT(*)::int AS n FROM media ${where}`, [p.like, folder]),
