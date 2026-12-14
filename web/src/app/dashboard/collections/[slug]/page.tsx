@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { BotAvatar, CHAT_TABS, ChatSettingsForm, DEFAULT_COLOR } from '@/components/admin/chat-settings-form';
 import { CollectionForm } from '@/components/admin/collection-form';
 import { useConfirm } from '@/components/admin/confirm';
+import { MemoryPanel } from '@/components/admin/memory-panel';
 import { DirectChatPanel } from '@/components/admin/direct-chat';
 import { PageHeader } from '@/components/admin/page-header';
 import { SecretDialog } from '@/components/admin/secret-dialog';
@@ -187,6 +188,10 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
                 <Icons.post />
                 Dữ liệu
               </TabsTrigger>
+              <TabsTrigger value='memory'>
+                <Icons.brain />
+                Bộ nhớ
+              </TabsTrigger>
               {CHAT_TABS.map((t) => (
                 <TabsTrigger key={t.value} value={t.value}>
                   <t.icon />
@@ -246,6 +251,10 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
             ) : (
               <Skeleton className='h-48 w-full' />
             )}
+          </TabsContent>
+
+          <TabsContent value='memory'>
+            <MemoryPanel slug={slug} />
           </TabsContent>
 
           {chat.error && <p className='text-destructive text-sm'>{chat.error.message}</p>}
