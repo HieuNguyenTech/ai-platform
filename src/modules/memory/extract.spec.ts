@@ -27,7 +27,9 @@ test('parseExtraction: chỉ nhận khóa hợp lệ, null = xóa, bỏ giá tr�
   assert.deepEqual(parseExtraction('{bad}', ['a']), { set: {}, clear: [] });
 });
 
-test('worthReading: bỏ tin quá ngắn', () => {
+test('worthReading: giữ tin ngắn có thông tin, bỏ câu xã giao', () => {
+  assert.deepEqual(worthReading(['Cần thơ', 'Lan', '2 sào', 'Vụ mùa']), ['Cần thơ', 'Lan', '2 sào', 'Vụ mùa']);
+  assert.deepEqual(worthReading(['Dạ vâng ạ', 'ok em', 'cảm ơn em nhé!', 'có', '👍', '?']), []);
   assert.deepEqual(worthReading(['ok', 'cảm ơn', 'Tôi trồng cà phê ở Đắk Lắk', '  ']), ['Tôi trồng cà phê ở Đắk Lắk']);
 });
 

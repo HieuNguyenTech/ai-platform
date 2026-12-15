@@ -237,6 +237,9 @@ function ResolveForm({
             <p className='bg-muted/40 max-h-32 overflow-y-auto rounded-lg border p-3 text-sm whitespace-pre-wrap'>
               {item.payload.answer}
             </p>
+            {item.payload.verdictReason && (
+              <p className='text-muted-foreground mt-1.5 text-xs'>Model nhận định: {item.payload.verdictReason}</p>
+            )}
           </FormField>
         )}
         {item.payload?.error && (

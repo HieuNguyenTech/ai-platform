@@ -34,6 +34,8 @@ export function classify(i: ClassifyInput): Classification {
 
   if (i.source === 'error') return make('system_error', 'check_workflow');
   if (i.source === 'manual') return make('unknown', 'review');
+  // Chính bot đã nói không có thông tin (model chấm kết luận), nên là thiếu kiến thức bất kể độ khớp truy xuất.
+  if (i.source === 'deferred') return make('no_knowledge', 'add_faq');
 
   const sim = i.topSimilarity;
   // Bot trả lời mà không hề truy xuất kiến thức: workflow không gọi knowledge cho câu này.

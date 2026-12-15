@@ -44,7 +44,8 @@ export const SOURCES: Record<TrainingItem['source'], string> = {
   feedback: 'Bị đánh giá thấp',
   unanswered: 'Không tìm thấy nội dung',
   error: 'Lỗi',
-  manual: 'Nhập tay'
+  manual: 'Nhập tay',
+  deferred: 'Bot không trả lời được'
 };
 
 export const STATUS: Record<TrainingItem['status'], { label: string; tone: Tone }> = {

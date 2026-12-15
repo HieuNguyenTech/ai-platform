@@ -26,3 +26,9 @@ test('ranh giới ngưỡng', () => {
   assert.equal(classify({ source: 'feedback', hits: 1, topSimilarity: 0.5 }).cause, 'weak_match');
   assert.equal(classify({ source: 'feedback', hits: 1, topSimilarity: 0.7 }).cause, 'bad_answer');
 });
+
+test('deferred: bot tự nói không có thông tin nên luôn là thiếu kiến thức, dù độ khớp cao', () => {
+  const r = classify({ source: 'deferred', hits: 5, topSimilarity: 0.8 });
+  assert.equal(r.cause, 'no_knowledge');
+  assert.equal(r.suggestedAction, 'add_faq');
+});

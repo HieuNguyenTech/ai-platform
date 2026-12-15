@@ -19,4 +19,21 @@ export function markEvalQuery(slug: string, query: string): () => void {
   };
 }
 
-export const isEvalQuery = (slug: string, query: string) => active.has(key(slug, query));
+/**
+ * Chatbot đang bị gọi nội bộ qua Dify (chấm câu trả lời, trích ghi nhớ): khi Dify có node viết lại câu hỏi thì câu tra cứu
+ * không còn trùng câu gửi đi, nên không đánh dấu theo chuỗi được. Trong lúc đó bỏ ghi log tra cứu của chatbot này.
+ * Đánh đổi: một lượt tra cứu của khách thật xảy ra đúng lúc đó (vài giây) sẽ không được ghi log; hiếm với lưu lượng nhỏ.
+ * Đặt MEMORY_LLM_* để các lượt nội bộ không đi qua Dify thì không bị đánh đổi này.
+ */
+const quiet = new Map<string, number>();
+
+export function markQuietSlug(slug: string): () => void {
+  quiet.set(slug, (quiet.get(slug) ?? 0) + 1);
+  return () => {
+    const n = (quiet.get(slug) ?? 1) - 1;
+    if (n <= 0) quiet.delete(slug);
+    else quiet.set(slug, n);
+  };
+}
+
+export const isEvalQuery = (slug: string, query: string) => active.has(key(slug, query)) || quiet.has(slug);

@@ -9,21 +9,47 @@ export interface Citation {
 export const DEFAULT_CITATION_MIN = 0.65;
 
 const TTL_MS = 2 * 60_000;
-const store = new Map<string, { at: number; hits: Citation[] }>();
+interface Entry {
+  at: number;
+  query: string;
+  hits: Citation[];
+  internal: boolean;
+}
+const store = new Map<string, Entry[]>();
 
-const key = (slug: string, query: string) => `${slug}\n${query.trim().toLowerCase()}`;
+const norm = (query: string) => query.trim().toLowerCase();
 
-/** Ghi lại các bài Dify vừa lấy được cho câu hỏi này (gọi từ endpoint retrieval). */
-export function rememberHits(slug: string, query: string, hits: Citation[]) {
+/**
+ * Ghi lại các bài Dify vừa lấy được (gọi từ endpoint retrieval).
+ * internal = có thể là lượt gọi nội bộ (bộ nhớ, chấm câu trả lời, kiểm thử): chỉ dùng khi trùng đúng câu hỏi.
+ */
+export function rememberHits(slug: string, query: string, hits: Citation[], internal = false) {
   const now = Date.now();
-  if (store.size > 500) for (const [k, v] of store) if (now - v.at > TTL_MS) store.delete(k);
-  store.set(key(slug, query), { at: now, hits });
+  const fresh = (store.get(slug) ?? []).filter((e) => now - e.at <= TTL_MS);
+  store.set(slug, [...fresh, { at: now, query: norm(query), hits, internal }]);
+}
+
+/**
+ * Lượt tra cứu thuộc về một câu hỏi. Dify không gửi mã hội thoại sang bước tra cứu, và có thể đã viết lại câu hỏi,
+ * nên: ưu tiên lượt trùng đúng câu; không có thì lấy lượt duy nhất xảy ra từ lúc lượt chat bắt đầu (`since`).
+ * Có nhiều hơn một lượt (hai khách hỏi cùng lúc) thì không đoán: thà thiếu nguồn còn hơn dẫn nhầm. Lượt đã dùng bị xóa.
+ */
+function claim(slug: string, query: string, since?: number): Entry | undefined {
+  const now = Date.now();
+  const list = (store.get(slug) ?? []).filter((e) => now - e.at <= TTL_MS && (since === undefined || e.at >= since));
+  let found = list.filter((e) => e.query === norm(query)).at(-1);
+  if (!found && since !== undefined) {
+    const others = list.filter((e) => !e.internal);
+    if (others.length === 1) found = others[0];
+  }
+  if (found) store.set(slug, store.get(slug)!.filter((e) => e !== found));
+  return found;
 }
 
 /** Lấy các bài đã dùng cho câu hỏi; gom theo bài, giữ điểm cao nhất, chỉ lấy bài đủ giống. */
-export function takeCitations(slug: string, query: string, minSimilarity = DEFAULT_CITATION_MIN, limit = 3): Citation[] {
-  const e = store.get(key(slug, query));
-  if (!e || Date.now() - e.at > TTL_MS) return [];
+export function takeCitations(slug: string, query: string, minSimilarity = DEFAULT_CITATION_MIN, since?: number, limit = 3): Citation[] {
+  const e = claim(slug, query, since);
+  if (!e) return [];
   const by = new Map<number, Citation>();
   for (const h of e.hits) {
     const cur = by.get(h.articleId);

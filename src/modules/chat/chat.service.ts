@@ -9,6 +9,7 @@ import { slugScope } from '../../common/tenant';
 import { InjectPool } from '../../db/db.module';
 import { mergePrompt } from '../memory/extract';
 import { MemoryService } from '../memory/memory.service';
+import { AnswerJudgeService } from '../training/answer-judge.service';
 
 export type ChatEvent =
   | { type: 'start'; conversationId: string; messageId: string }
@@ -103,6 +104,7 @@ export class ChatService {
   constructor(
     @InjectPool() private readonly pool: Pool,
     private readonly memory: MemoryService,
+    private readonly judge: AnswerJudgeService,
   ) {}
 
   /** Một lượt hỏi đáp: ghi log, gọi Dify streaming, phát lại sự kiện đã chuẩn hóa. */
@@ -132,8 +134,8 @@ export class ChatService {
       if (!turn.ended) {
         throw new DifyError(`Dify ngắt luồng trả lời giữa chừng (không nhận được message_end, đã nhận ${turn.answer.length} ký tự)`, 502);
       }
-      // Bài mà Dify vừa lấy qua endpoint retrieval cho đúng câu hỏi này = dẫn chứng của câu trả lời.
-      const citations = takeCitations(args.slug, args.query, args.citationMinSimilarity ?? undefined);
+      // Bài mà Dify vừa lấy qua endpoint retrieval cho lượt hỏi này (kể cả khi Dify viết lại câu hỏi) = dẫn chứng của câu trả lời.
+      const citations = takeCitations(args.slug, args.query, args.citationMinSimilarity ?? undefined, started);
       // Nối dòng "Nguồn" vào câu trả lời để mọi kênh (widget, Zalo, API…) đều có link. Đặt CHAT_APPEND_SOURCES=0 để tắt.
       const extra = process.env.CHAT_APPEND_SOURCES === '0' ? '' : sourcesText(citations);
       if (extra) {
@@ -149,6 +151,7 @@ export class ChatService {
         turn.difyConversationId,
       ]);
       this.memory.learn({ slug: args.slug, userRef: args.userRef, channel: args.channel, conversationId: conv.id, difyAppKey: args.difyAppKey });
+      this.judge.schedule(messageId);
       yield { type: 'done', conversationId: conv.id, messageId, usage: turn.usage, citations };
     } catch (e: any) {
       const aborted = signal.aborted;

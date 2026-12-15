@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { getConfig } from '../../common/config';
-import { markEvalQuery } from '../../common/eval-context';
+import { completeText } from '../../common/llm';
 import { slugScope } from '../../common/tenant';
 import { paginated, parseList, qs } from '../../common/pagination';
 import { InjectPool } from '../../db/db.module';
@@ -96,37 +96,9 @@ export class MemoryService {
     );
   }
 
-  /** Hỏi model: ưu tiên endpoint tương thích OpenAI riêng (MEMORY_LLM_*), không có thì dùng chính app Dify của chatbot. */
-  private async complete(slug: string, difyAppKey: string, system: string, input: string): Promise<string> {
-    const cfg = getConfig();
-    const signal = AbortSignal.timeout(30_000);
-    if (cfg.memoryLlmBaseUrl && cfg.memoryLlmModel) {
-      const res = await fetch(`${cfg.memoryLlmBaseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...(cfg.memoryLlmApiKey ? { authorization: `Bearer ${cfg.memoryLlmApiKey}` } : {}) },
-        body: JSON.stringify({ model: cfg.memoryLlmModel, temperature: 0, messages: [{ role: 'system', content: system }, { role: 'user', content: input }] }),
-        signal,
-      });
-      if (!res.ok) throw new Error(`LLM ${res.status}`);
-      const j: any = await res.json();
-      return String(j?.choices?.[0]?.message?.content ?? '');
-    }
-    if (!cfg.difyBaseUrl) throw new Error('Không có model để trích ghi nhớ (đặt MEMORY_LLM_* hoặc DIFY_BASE_URL)');
-    // Dify tra cứu kiến thức khi trả lời: đánh dấu để lượt tra cứu này không bị tính là câu hỏi của khách.
-    const release = markEvalQuery(slug, input);
-    try {
-      const res = await fetch(`${cfg.difyBaseUrl}/chat-messages`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${difyAppKey}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ inputs: { system_prompt: system }, query: input, response_mode: 'blocking', conversation_id: '', user: `memory:${slug}` }),
-        signal,
-      });
-      if (!res.ok) throw new Error(`Dify ${res.status}`);
-      const j: any = await res.json();
-      return String(j?.answer ?? '');
-    } finally {
-      release();
-    }
+  /** Hỏi model (xem common/llm.ts). */
+  private complete(slug: string, difyAppKey: string, system: string, input: string): Promise<string> {
+    return completeText({ slug, difyAppKey, system, input, userTag: `memory:${slug}` });
   }
 
   // ---------- quản trị: cấu hình theo chatbot ----------

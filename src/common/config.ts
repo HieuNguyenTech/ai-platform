@@ -21,6 +21,8 @@ export interface AppConfig {
   memoryLlmBaseUrl: string;
   memoryLlmApiKey: string;
   memoryLlmModel: string;
+  /** false = không nhờ model chấm câu trả lời của bot (JUDGE_ENABLED=0). */
+  judgeEnabled: boolean;
   trustProxy: boolean | number;
   jobMaxAttempts: number;
   pipelineVersion: number;
@@ -77,6 +79,7 @@ export function getConfig(): AppConfig {
     memoryLlmBaseUrl: (e.MEMORY_LLM_BASE_URL ?? "").replace(/\/+$/, ""),
     memoryLlmApiKey: e.MEMORY_LLM_API_KEY ?? "",
     memoryLlmModel: e.MEMORY_LLM_MODEL ?? "",
+    judgeEnabled: e.JUDGE_ENABLED !== "0",
     trustProxy: e.TRUST_PROXY === 'true' ? true : /^\d+$/.test(e.TRUST_PROXY ?? '') ? Number(e.TRUST_PROXY) : false,
     jobMaxAttempts: num(e.JOB_MAX_ATTEMPTS, 5),
     pipelineVersion: num(e.PIPELINE_VERSION, 2),

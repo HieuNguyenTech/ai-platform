@@ -42,3 +42,26 @@ test('dòng Nguồn chỉ gồm bài có URL', () => {
   assert.match(text, /Vụ đông ấm 2026: https:\/\/example\.vn\/a/);
   assert.doesNotMatch(text, /Làm đất/);
 });
+
+const good = [{ articleId: 1, title: 'A', url: 'https://a', similarity: 0.7 }];
+
+test('Dify viết lại câu hỏi: vẫn nối được nguồn theo thời điểm của lượt chat', () => {
+  rememberHits('bot-d', 'Cách nhận biết sớm bệnh bạc lá tại Cần Thơ?', good);
+  assert.equal(takeCitations('bot-d', 'nhận biết sớm là gì', undefined, Date.now() - 1000).length, 1);
+  assert.deepEqual(takeCitations('bot-d', 'câu sau', undefined, Date.now() - 1000), [], 'lượt đã dùng không được dùng lại');
+});
+
+test('hai lượt tra cứu cùng lúc: không đoán, trừ khi trùng đúng câu', () => {
+  const since = Date.now() - 1000;
+  rememberHits('bot-e', 'câu viết lại 1', good);
+  rememberHits('bot-e', 'câu viết lại 2', good);
+  assert.deepEqual(takeCitations('bot-e', 'câu gốc', undefined, since), []);
+  assert.equal(takeCitations('bot-e', 'câu viết lại 2', undefined, since).length, 1);
+});
+
+test('bỏ qua lượt gọi nội bộ và lượt xảy ra trước khi chat bắt đầu', () => {
+  rememberHits('bot-f', 'câu nội bộ', good, true);
+  assert.deepEqual(takeCitations('bot-f', 'câu khách', undefined, Date.now() - 1000), []);
+  rememberHits('bot-g', 'câu cũ', good);
+  assert.deepEqual(takeCitations('bot-g', 'câu khách', undefined, Date.now() + 1000), []);
+});

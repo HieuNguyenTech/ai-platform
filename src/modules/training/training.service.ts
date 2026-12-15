@@ -12,7 +12,7 @@ import { CAUSES, classify } from './classify';
 import { planFaq } from './faq-plan';
 import type { ArticleFilters } from '../articles/articles.service';
 
-export const TRAINING_SOURCES = ['feedback', 'unanswered', 'error', 'manual'] as const;
+export const TRAINING_SOURCES = ['feedback', 'unanswered', 'error', 'manual', 'deferred'] as const;
 export const TRAINING_STATUSES = ['open', 'resolved', 'ignored'] as const;
 /** Bài FAQ tạo từ hàng đợi mang sourceType này; thêm vào rules.sourceTypes của collection nếu collection đang lọc theo loại nguồn. */
 export const FAQ_SOURCE_TYPE = 'faq';
@@ -213,7 +213,7 @@ export class TrainingService implements OnApplicationBootstrap, OnApplicationShu
    * Giữ đủ ngữ cảnh như mục tự thu thập: câu bot đã trả lời, bằng chứng truy xuất và nguyên nhân dự đoán.
    * Câu đã có trong hàng đợi (dù từ nguồn nào) thì không tạo bản trùng, trả về mục sẵn có và trạng thái của nó.
    */
-  async addFromMessage(messageId: string, note?: string) {
+  async addFromMessage(messageId: string, note?: string, opts?: { source?: 'deferred'; reason?: string }) {
     if (!UUID_RE.test(messageId)) throw new BadRequestException('invalid messageId');
     const { rows } = await this.pool.query(
       `SELECT m.id, m.collection_slug AS slug, m.query, m.answer, m.status, m.error_message AS "errorMessage",
@@ -240,14 +240,15 @@ export class TrainingService implements OnApplicationBootstrap, OnApplicationShu
     if (existing) return { id: existing.id as string, status: existing.status as string, existed: true };
 
     // Admin xác định lượt này chưa tốt: phân loại như một lượt bị 👎 (hoặc lỗi nếu Dify báo lỗi).
-    const c = classify({ source: m.status === 'error' ? 'error' : 'feedback', hits: m.hits, topSimilarity: m.topSimilarity });
-    const payload = m.status === 'error' ? { error: m.errorMessage } : { answer: m.answer };
+    const source = opts?.source ?? 'manual';
+    const c = classify({ source: source === 'deferred' ? 'deferred' : m.status === 'error' ? 'error' : 'feedback', hits: m.hits, topSimilarity: m.topSimilarity });
+    const payload = m.status === 'error' ? { error: m.errorMessage } : { answer: m.answer, ...(opts?.reason ? { verdictReason: opts.reason } : {}) };
     const { rows: ins } = await this.pool.query(
       `INSERT INTO training_items (id, collection_slug, source, query, query_key, sample_message_id, payload, note, cause, suggested_action, evidence)
-       VALUES ($1, $2, 'manual', $3, lower(trim($3)), $4, $5, $6, $7, $8, $9)
+       VALUES ($1, $2, $10, $3, lower(trim($3)), $4, $5, $6, $7, $8, $9)
        ON CONFLICT (collection_slug, source, query_key) DO UPDATE SET last_seen_at = NOW()
        RETURNING id, status`,
-      [randomUUID(), m.slug, String(m.query).slice(0, 2000), m.id, JSON.stringify(payload), isStr(note) && note.trim() ? note.trim().slice(0, 2000) : null, c.cause, c.suggestedAction, JSON.stringify(c.evidence)],
+      [randomUUID(), m.slug, String(m.query).slice(0, 2000), m.id, JSON.stringify(payload), isStr(note) && note.trim() ? note.trim().slice(0, 2000) : null, c.cause, c.suggestedAction, JSON.stringify(c.evidence), source],
     );
     return { id: ins[0].id as string, status: ins[0].status as string, existed: false };
   }

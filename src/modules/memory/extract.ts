@@ -2,8 +2,9 @@ import { normalizeText } from '../evaluation/score';
 
 export const MAX_VALUE_CHARS = 150;
 export const MAX_FIELDS = 15;
-/** Tin nhắn ngắn hơn mức này (chào, cảm ơn, "ok"...) không đáng gọi model. */
-export const MIN_MESSAGE_CHARS = 8;
+/** Câu xã giao không đáng gọi model. So theo nội dung, không theo độ dài: "Cần thơ", "Lan", "2 sào" ngắn nhưng là thông tin cần nhớ. */
+const TALK = 'da|vang|uh?|um|uhm|ok|oke|okay|co|khong|ko|duoc|roi|the|a|nhe|nha|em|anh|chi|ad|shop|bot|xin|chao|hi|hello|alo|cam on|thanks?|thank you|tam biet|bye|hay qua|tot';
+const SMALL_TALK = new RegExp(`^(?:${TALK})(?: (?:${TALK}))*$`);
 
 export interface MemoryField {
   key: string;
@@ -53,8 +54,14 @@ export function extractionInput(fields: MemoryField[], data: Record<string, stri
   return `HỒ SƠ HIỆN TẠI:\n${cur.length ? cur.join('\n') : '(trống)'}\n\nTIN NHẮN CỦA NGƯỜI DÙNG (cũ → mới):\n${messages.map((m) => `- ${m.replace(/\s+/g, ' ').slice(0, 500)}`).join('\n')}`;
 }
 
-/** Chọn các tin nhắn đáng đưa cho model: bỏ tin quá ngắn (chào hỏi, "ok"...). */
-export const worthReading = (messages: string[]) => messages.map((m) => m.trim()).filter((m) => m.length >= MIN_MESSAGE_CHARS);
+/** Chọn các tin nhắn đáng đưa cho model: bỏ tin trống, chỉ có ký hiệu, và câu xã giao ("ok", "cảm ơn em"...). */
+export const worthReading = (messages: string[]) =>
+  messages
+    .map((m) => m.trim())
+    .filter((m) => {
+      const plain = normalizeText(m).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      return plain.length >= 2 && !SMALL_TALK.test(plain);
+    });
 
 /** Đọc kết quả của model (có thể kèm chữ thừa hoặc ```json). Khóa lạ bị bỏ; null = xóa mục. */
 export function parseExtraction(text: string, allowedKeys: string[]): { set: Record<string, string>; clear: string[] } {

@@ -62,7 +62,7 @@ export class ExternalKnowledgeController {
     const threshold = Number(body?.retrieval_setting?.score_threshold) || 0;
     const hits = await this.search.search(query, topK, filters, VISIBILITIES);
     const kept = hits.filter((h) => h.similarity >= threshold);
-    if (slug) rememberHits(slug, query, kept.map((h) => ({ articleId: h.articleId, title: h.title, url: h.url, similarity: h.similarity })));
+    if (slug) rememberHits(slug, query, kept.map((h) => ({ articleId: h.articleId, title: h.title, url: h.url, similarity: h.similarity })), isEvalQuery(slug, query));
     // Ghi lại để biết chatbot nào bị hỏi mà không tìm được nội dung (không chặn câu trả lời nếu ghi lỗi).
     if (slug && !isEvalQuery(slug, query)) {
       void this.pool
