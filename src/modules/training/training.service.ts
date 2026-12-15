@@ -148,8 +148,10 @@ export class TrainingService implements OnApplicationBootstrap, OnApplicationShu
   }
 
   async list(q: Record<string, unknown>) {
-    const p = parseList(q, { occurrences: 'occurrences', last: '"lastSeenAt"', created: '"createdAt"', resolved: '"resolvedAt"' }, 'occurrences.desc', 'id DESC');
     const status = qs(q.status) ?? 'open';
+    // Mặc định mới nhất trước: câu đang mở theo lần hỏi gần nhất, câu đã xử lý theo thời điểm xử lý (resolved_at rỗng ở mục đang mở nên không dùng cho 'all').
+    const defaultSort = status === 'resolved' || status === 'ignored' ? 'resolved.desc' : 'last.desc';
+    const p = parseList(q, { occurrences: 'occurrences', last: '"lastSeenAt"', created: '"createdAt"', resolved: '"resolvedAt"' }, defaultSort, 'id DESC');
     if (status !== 'all' && !(TRAINING_STATUSES as readonly string[]).includes(status)) throw new BadRequestException('status không hợp lệ');
     const source = qs(q.source);
     if (source && !(TRAINING_SOURCES as readonly string[]).includes(source)) throw new BadRequestException('source không hợp lệ');

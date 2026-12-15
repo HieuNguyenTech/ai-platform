@@ -18,8 +18,15 @@ export type ListState = {
 export function useListParams({
   filterKeys = [],
   defaultLimit = 10,
-  prefix = ''
-}: { filterKeys?: string[]; defaultLimit?: number; prefix?: string } = {}) {
+  prefix = '',
+  defaultSort
+}: {
+  filterKeys?: string[];
+  defaultLimit?: number;
+  prefix?: string;
+  /** Thứ tự khi URL chưa có `sort`, dạng `cột.desc`; có thể phụ thuộc bộ lọc (vd. tab trạng thái). Để mũi tên sắp xếp trên tiêu đề cột hiện đúng. */
+  defaultSort?: string | ((filters: Record<string, string>) => string);
+} = {}) {
   const sp = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -35,7 +42,9 @@ export function useListParams({
       page: Math.max(1, Number(sp.get(k('page'))) || 1),
       limit: Number(sp.get(k('limit'))) || defaultLimit,
       search: sp.get(k('search')) ?? '',
-      sort: sp.get(k('sort')),
+      sort:
+        sp.get(k('sort')) ??
+        (typeof defaultSort === 'function' ? defaultSort(filters) : (defaultSort ?? null)),
       filters
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -46,7 +55,13 @@ export function useListParams({
       const next = new URLSearchParams(sp.toString());
       if (resetPage && !('page' in patch)) next.delete(k('page'));
       for (const [key, v] of Object.entries(patch)) {
-        if (v === null || v === undefined || v === '' || (key === 'page' && v === 1) || (key === 'limit' && v === defaultLimit))
+        if (
+          v === null ||
+          v === undefined ||
+          v === '' ||
+          (key === 'page' && v === 1) ||
+          (key === 'limit' && v === defaultLimit)
+        )
           next.delete(k(key));
         else next.set(k(key), String(v));
       }
@@ -73,5 +88,11 @@ export function useListParams({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [set, filterKeys.join(',')]);
 
-  return { ...state, query, set, reset, isFiltered: !!state.search || Object.keys(state.filters).length > 0 };
+  return {
+    ...state,
+    query,
+    set,
+    reset,
+    isFiltered: !!state.search || Object.keys(state.filters).length > 0
+  };
 }

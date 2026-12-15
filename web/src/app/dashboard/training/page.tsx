@@ -41,7 +41,11 @@ const TABS: { value: TrainingItem['status']; label: string }[] = [
 /** Hàng đợi huấn luyện bot: câu hỏi bot trả lời chưa tốt, nguyên nhân dự đoán và cách xử lý. */
 export default function TrainingPage() {
   const qc = useQueryClient();
-  const list = useListParams({ filterKeys: ['slug', 'cause', 'source', 'status'] });
+  // Mới nhất trước: câu cần xử lý theo lần hỏi gần nhất, lịch sử theo thời điểm xử lý.
+  const list = useListParams({
+    filterKeys: ['slug', 'cause', 'source', 'status'],
+    defaultSort: (f) => (f.status === 'resolved' || f.status === 'ignored' ? 'resolved.desc' : 'last.desc')
+  });
   const [open, setOpen] = useState<TrainingItem | null>(null);
 
   const collections = useQuery({
@@ -114,7 +118,7 @@ export default function TrainingPage() {
           list.set({
             status: v === 'open' ? null : String(v),
             cause: null,
-            sort: v === 'open' ? null : 'resolved.desc'
+            sort: null
           })
         }
       >
