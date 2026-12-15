@@ -47,7 +47,7 @@ export function SourceArticles({ sourceId, counts }: { sourceId: string; counts?
             label='Mọi loại'
             items={(Object.keys(KIND_LABEL) as ArticleKind[]).map((k) => ({
               value: k,
-              label: counts ? `${KIND_LABEL[k].label} (${counts[k].toLocaleString('vi-VN')})` : KIND_LABEL[k].label
+              label: counts ? `${KIND_LABEL[k].label} (${(counts[k] ?? 0).toLocaleString('vi-VN')})` : KIND_LABEL[k].label
             }))}
             value={list.filters.kind}
             onChange={(kind) => list.set({ kind })}
