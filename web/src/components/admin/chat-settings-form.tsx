@@ -28,6 +28,7 @@ type SaveBody = {
   widget: WidgetConfig;
   limits: { storageBytes: number; dailyMessages: number; monthlyTokens: number };
   systemPrompt: string;
+  citationMinSimilarity: number | null;
 };
 
 export const DEFAULT_COLOR = '#16a34a';
@@ -130,6 +131,7 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
       ...(difyAppKey ? { difyAppKey } : {}),
       allowedOrigins: splitList(text('allowedOrigins')),
       systemPrompt: String(f.get('systemPrompt') ?? ''),
+      citationMinSimilarity: text('citeMin') ? Number(text('citeMin')) : null,
       // Ô trống hoặc 0 = không giới hạn
       limits: {
         storageBytes: Math.round(Number(text('limStorage') || 0) * 1048576),
@@ -204,6 +206,27 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
                   className='font-mono text-sm'
                   defaultValue={settings.systemPrompt ?? ''}
                   placeholder={'Bạn là trợ lý của GST. Chỉ trả lời dựa trên tài liệu được cung cấp. Nếu không có thông tin, hãy nói chưa có dữ liệu.'}
+                />
+              </FormField>
+            </Section>
+            <Section title='Dòng nguồn' description='Cuối câu trả lời, bot dẫn các bài đã dùng kèm đường link.'>
+              <FormField
+                label='Độ khớp tối thiểu'
+                htmlFor='citeMin'
+                optional
+                hint='Từ 0.3 đến 0.95, để trống dùng mặc định 0.65. Cao hơn thì ít nguồn hơn nhưng đúng hơn; câu hỏi cụt thường khớp nhầm ở khoảng 0.5 đến 0.6.'
+              >
+                <Input
+                  id='citeMin'
+                  name='citeMin'
+                  type='number'
+                  inputMode='decimal'
+                  min={0.3}
+                  max={0.95}
+                  step={0.05}
+                  className='w-32'
+                  defaultValue={settings.citationMinSimilarity ?? ''}
+                  placeholder='0.65'
                 />
               </FormField>
             </Section>

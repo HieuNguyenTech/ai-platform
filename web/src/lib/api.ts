@@ -95,6 +95,8 @@ export type ChatSettings = {
   embedSnippet: string | null;
   difyConfigured: boolean;
   systemPrompt: string | null;
+  /** Độ khớp tối thiểu để gắn dòng "Nguồn"; null = mặc định của hệ thống (0.65). */
+  citationMinSimilarity: number | null;
   /** null = không giới hạn */
   limits: { storageBytes: number | null; dailyMessages: number | null; monthlyTokens: number | null };
   /** Dung lượng các bài chatbot đang đọc (byte). */

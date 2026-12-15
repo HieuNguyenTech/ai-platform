@@ -32,6 +32,8 @@ export interface ChatArgs {
   channel: 'widget' | 'api';
   /** Prompt hệ thống của chatbot; có thì gửi sang Dify qua biến system_prompt. */
   systemPrompt?: string | null;
+  /** Độ khớp tối thiểu để gắn dòng "Nguồn"; bỏ trống = mặc định. */
+  citationMinSimilarity?: number | null;
   /** Khối ghi nhớ về người dùng (Memory), gửi sang Dify qua biến memory và ghép vào system_prompt. */
   memory?: string | null;
   origin?: string;
@@ -131,7 +133,7 @@ export class ChatService {
         throw new DifyError(`Dify ngắt luồng trả lời giữa chừng (không nhận được message_end, đã nhận ${turn.answer.length} ký tự)`, 502);
       }
       // Bài mà Dify vừa lấy qua endpoint retrieval cho đúng câu hỏi này = dẫn chứng của câu trả lời.
-      const citations = takeCitations(args.slug, args.query);
+      const citations = takeCitations(args.slug, args.query, args.citationMinSimilarity ?? undefined);
       // Nối dòng "Nguồn" vào câu trả lời để mọi kênh (widget, Zalo, API…) đều có link. Đặt CHAT_APPEND_SOURCES=0 để tắt.
       const extra = process.env.CHAT_APPEND_SOURCES === '0' ? '' : sourcesText(citations);
       if (extra) {

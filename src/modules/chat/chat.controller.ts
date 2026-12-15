@@ -57,6 +57,8 @@ class ChatSettingsDto {
   @ApiPropertyOptional({ type: WidgetDto }) widget?: WidgetDto;
   @ApiPropertyOptional({ description: 'Prompt hệ thống, gửi sang Dify qua biến system_prompt. null/"" = xóa, bỏ trống = giữ nguyên' })
   systemPrompt?: string | null;
+  @ApiPropertyOptional({ example: 0.65, description: 'Độ khớp tối thiểu (0.3–0.95) để gắn dòng "Nguồn". null = mặc định 0.65, bỏ trống = giữ nguyên' })
+  citationMinSimilarity?: number | null;
 }
 
 const USER_RE = /^[A-Za-z0-9_.:@-]{1,200}$/;
@@ -149,6 +151,7 @@ export class ChatController {
         slug,
         difyAppKey: rt.difyAppKey,
         systemPrompt: rt.systemPrompt,
+        citationMinSimilarity: rt.citationMinSimilarity,
         query: message,
         conversationId: typeof body.conversationId === 'string' ? body.conversationId : undefined,
         userRef: user,
@@ -273,6 +276,7 @@ export class ChatAdminController {
         slug,
         difyAppKey: rt.difyAppKey,
         systemPrompt: rt.systemPrompt,
+        citationMinSimilarity: rt.citationMinSimilarity,
         query: message,
         conversationId: typeof body.conversationId === 'string' ? body.conversationId : undefined,
         userRef: user,

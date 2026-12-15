@@ -32,6 +32,8 @@ export interface ChatSettings {
   widget: WidgetConfig;
   /** Prompt hệ thống gửi sang Dify (biến system_prompt); null = dùng prompt đặt sẵn trong app Dify. */
   systemPrompt: string | null;
+  /** Độ khớp tối thiểu (0.3–0.95) để gắn dòng "Nguồn"; null = mặc định của hệ thống. */
+  citationMinSimilarity: number | null;
   /** null = không giới hạn */
   limits: { storageBytes: number | null; dailyMessages: number | null; monthlyTokens: number | null };
   /** Dung lượng các bài chatbot đang đọc (byte). Chỉ có khi gọi get(). */
@@ -46,6 +48,8 @@ export interface ChatSettingsInput {
   widget?: WidgetConfig;
   /** string = đặt, null hoặc '' = xóa, bỏ trống = giữ nguyên */
   systemPrompt?: string | null;
+  /** Số 0.3–0.95 = đặt, null = dùng mặc định, bỏ trống = giữ nguyên */
+  citationMinSimilarity?: number | null;
   /** Số dương = đặt, 0 hoặc null = bỏ giới hạn, bỏ trống = giữ nguyên */
   limits?: { storageBytes?: number | null; dailyMessages?: number | null; monthlyTokens?: number | null };
 }
@@ -124,7 +128,7 @@ export class ChatSettingsService {
 
   private async row(slug: string) {
     const { rows } = await this.pool.query(
-      `SELECT slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget, system_prompt, rules, storage_limit_bytes, daily_message_limit, monthly_token_limit FROM collections WHERE slug=$1`,
+      `SELECT slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget, system_prompt, rules, storage_limit_bytes, daily_message_limit, monthly_token_limit, citation_min_similarity FROM collections WHERE slug=$1`,
       [slug],
     );
     return rows[0] ?? null;
@@ -140,6 +144,7 @@ export class ChatSettingsService {
       allowedOrigins: r.allowed_origins,
       widget: r.widget ?? {},
       systemPrompt: r.system_prompt ?? null,
+      citationMinSimilarity: r.citation_min_similarity == null ? null : Number(r.citation_min_similarity),
       limits: {
         storageBytes: r.storage_limit_bytes == null ? null : Number(r.storage_limit_bytes),
         dailyMessages: r.daily_message_limit,
@@ -177,6 +182,13 @@ export class ChatSettingsService {
       if ((input.systemPrompt ?? '').length > MAX_PROMPT_CHARS) throw new BadRequestException(`Prompt dài quá ${MAX_PROMPT_CHARS} ký tự`);
       prompt = input.systemPrompt?.trim() || null;
     }
+    let citationMin: number | null = r.citation_min_similarity == null ? null : Number(r.citation_min_similarity);
+    if (input.citationMinSimilarity !== undefined) {
+      const v = input.citationMinSimilarity;
+      if (v === null) citationMin = null;
+      else if (typeof v !== 'number' || !Number.isFinite(v) || v < 0.3 || v > 0.95) throw new BadRequestException('Ngưỡng nguồn phải từ 0.3 đến 0.95');
+      else citationMin = Math.round(v * 100) / 100;
+    }
     const lim = (cur: unknown, v: number | null | undefined) => {
       if (v === undefined) return cur ?? null;
       if (v === null || v === 0) return null;
@@ -190,9 +202,9 @@ export class ChatSettingsService {
     const publicKey = r.public_key ?? (enabled ? this.newPublicKey() : null);
     const { rows } = await this.pool.query(
       `UPDATE collections SET chat_enabled=$2, dify_app_key_enc=$3, allowed_origins=$4, widget=$5, public_key=$6,
-            storage_limit_bytes=$7, daily_message_limit=$8, monthly_token_limit=$9, system_prompt=$10, updated_at=NOW()
-        WHERE slug=$1 RETURNING slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget, system_prompt, rules, storage_limit_bytes, daily_message_limit, monthly_token_limit`,
-      [slug, enabled, keyEnc, origins, widget, publicKey, storage, daily, monthly, prompt],
+            storage_limit_bytes=$7, daily_message_limit=$8, monthly_token_limit=$9, system_prompt=$10, citation_min_similarity=$11, updated_at=NOW()
+        WHERE slug=$1 RETURNING slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget, system_prompt, rules, storage_limit_bytes, daily_message_limit, monthly_token_limit, citation_min_similarity`,
+      [slug, enabled, keyEnc, origins, widget, publicKey, storage, daily, monthly, prompt, citationMin],
     );
     // Đổi hoặc bỏ ảnh đại diện thì xóa file cũ đã tải lên.
     const oldAvatar = r.widget?.avatarUrl;
@@ -204,7 +216,7 @@ export class ChatSettingsService {
   async rotatePublicKey(slug: string): Promise<ChatSettings> {
     const { rows } = await this.pool.query(
       `UPDATE collections SET public_key=$2, updated_at=NOW() WHERE slug=$1
-        RETURNING slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget, system_prompt, rules, storage_limit_bytes, daily_message_limit, monthly_token_limit`,
+        RETURNING slug, name, chat_enabled, dify_app_key_enc, public_key, allowed_origins, widget, system_prompt, rules, storage_limit_bytes, daily_message_limit, monthly_token_limit, citation_min_similarity`,
       [slug, this.newPublicKey()],
     );
     if (!rows[0]) throw new NotFoundException();
