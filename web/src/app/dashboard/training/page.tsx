@@ -136,7 +136,7 @@ export default function TrainingPage() {
             >
               <div className='flex items-center justify-between gap-2'>
                 <CauseBadge cause={c} />
-                <span className='text-2xl font-semibold tabular-nums'>{formatNumber(i?.items ?? 0)}</span>
+                <span className='text-2xl font-medium tabular-nums'>{formatNumber(i?.items ?? 0)}</span>
               </div>
               <p className='text-muted-foreground text-xs'>{CAUSES[c].hint}</p>
               {i && <p className='text-muted-foreground text-xs'>Được hỏi {formatNumber(i.occurrences)} lần</p>}

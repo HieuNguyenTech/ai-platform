@@ -38,7 +38,7 @@ function ModeCard({
       aria-checked={active}
       onClick={onClick}
       className={cn(
-        'focus-visible:ring-ring/50 flex items-start gap-3 rounded-xl border p-3 text-left transition-all outline-none focus-visible:ring-3',
+        'focus-visible:ring-ring/50 flex items-start gap-3 rounded-xl border p-3 text-left transition-colors outline-none focus-visible:ring-3',
         active ? 'border-primary bg-primary/5 ring-primary/20 ring-1' : 'hover:bg-muted/50'
       )}
     >
@@ -156,7 +156,7 @@ export function CollectionForm({
 
         <section className='grid gap-3'>
           <div>
-            <h3 className='text-sm font-semibold'>Dữ liệu chatbot được đọc</h3>
+            <h3 className='text-sm font-medium'>Dữ liệu chatbot được đọc</h3>
             <p className='text-muted-foreground text-xs'>Chatbot đọc toàn bộ bài của nguồn được chọn, kể cả bài đẩy vào sau này.</p>
           </div>
           <div role='radiogroup' className='grid gap-2 sm:grid-cols-2'>

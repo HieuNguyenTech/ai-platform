@@ -29,7 +29,7 @@ function Delta({ now, before, lowerIsBetter }: { now: number; before: number; lo
   if (Math.abs(d) < 0.005) return <span className='text-muted-foreground'>Không đổi so với kỳ trước</span>;
   const good = lowerIsBetter ? d < 0 : d > 0;
   return (
-    <span className={good ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}>
+    <span className={good ? 'text-success' : 'text-destructive'}>
       {d > 0 ? '+' : ''}
       {(d * 100).toFixed(0)}% so với kỳ trước
     </span>
@@ -43,7 +43,7 @@ function RateDelta({ now, before, lowerIsBetter }: { now: number | null; before:
   if (Math.abs(d) < 0.5) return <span className='text-muted-foreground'>Không đổi so với kỳ trước</span>;
   const good = lowerIsBetter ? d < 0 : d > 0;
   return (
-    <span className={good ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}>
+    <span className={good ? 'text-success' : 'text-destructive'}>
       {d > 0 ? '+' : ''}
       {d.toFixed(0)} điểm so với kỳ trước
     </span>
@@ -56,7 +56,7 @@ function DailyChart({ data }: { data: AnalyticsOverview['daily'] }) {
     <div>
       <div className='flex h-40 items-end gap-px' role='img' aria-label='Số tin nhắn mỗi ngày'>
         {data.map((d) => (
-          <div key={d.date} className='group relative flex h-full flex-1 items-end' title={`${d.date}: ${d.messages} tin nhắn, ${d.unhelpful} bị 👎, ${d.errors} lỗi`}>
+          <div key={d.date} className='group relative flex h-full flex-1 items-end' title={`${d.date}: ${d.messages} tin nhắn, ${d.unhelpful} bị đánh giá không hữu ích, ${d.errors} lỗi`}>
             <div className='bg-primary/70 group-hover:bg-primary relative w-full rounded-t-sm' style={{ height: `${(d.messages / max) * 100}%`, minHeight: d.messages ? 2 : 0 }}>
               {d.unhelpful > 0 && <div className='bg-destructive absolute inset-x-0 bottom-0 rounded-t-sm' style={{ height: `${(d.unhelpful / d.messages) * 100}%` }} />}
             </div>
@@ -66,7 +66,7 @@ function DailyChart({ data }: { data: AnalyticsOverview['daily'] }) {
       <div className='text-muted-foreground mt-1 flex justify-between text-xs'>
         <span>{data[0]?.date.slice(5)}</span>
         <span>
-          Tối đa {formatNumber(max)} tin/ngày · <span className='text-destructive'>■</span> bị 👎
+          Tối đa {formatNumber(max)} tin/ngày · <span className='text-destructive'>■</span> bị đánh giá không hữu ích
         </span>
         <span>{data[data.length - 1]?.date.slice(5)}</span>
       </div>
@@ -123,7 +123,7 @@ export function AnalyticsView() {
           tone='success'
           loading={!t}
           value={pct(t?.helpfulRate)}
-          hint={t && p && (t.helpful + t.unhelpful ? <><span>{t.helpful} 👍 · {t.unhelpful} 👎. </span><RateDelta now={t.helpfulRate} before={p.helpfulRate} /></> : 'Chưa có đánh giá')}
+          hint={t && p && (t.helpful + t.unhelpful ? <><span>{t.helpful} hữu ích · {t.unhelpful} không hữu ích. </span><RateDelta now={t.helpfulRate} before={p.helpfulRate} /></> : 'Chưa có đánh giá')}
         />
         <StatCard
           label='Chưa trả lời được'
@@ -151,7 +151,7 @@ export function AnalyticsView() {
                 <li key={r.query} className='flex items-center justify-between gap-3 py-2 text-sm'>
                   <span className='min-w-0 truncate' title={r.query}>{r.query}</span>
                   <span className='flex shrink-0 items-center gap-2 tabular-nums'>
-                    {r.unhelpful > 0 && <span className='text-destructive text-xs'>{r.unhelpful} 👎</span>}
+                    {r.unhelpful > 0 && <span className='text-destructive text-xs'>{r.unhelpful} không hữu ích</span>}
                     <b>{r.count}</b>
                   </span>
                 </li>
@@ -187,7 +187,7 @@ export function AnalyticsView() {
                   <tr>
                     <th className='pb-2 font-medium'>Chatbot</th>
                     <th className='pb-2 text-right font-medium'>Tin nhắn</th>
-                    <th className='pb-2 text-right font-medium'>👎</th>
+                    <th className='pb-2 text-right font-medium'>Không hữu ích</th>
                     <th className='pb-2 text-right font-medium'>Lỗi</th>
                     <th className='pb-2 text-right font-medium'>Token</th>
                   </tr>

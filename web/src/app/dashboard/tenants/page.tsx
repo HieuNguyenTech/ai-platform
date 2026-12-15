@@ -245,7 +245,7 @@ function AssignForm({ tenant, onClose }: { tenant: Tenant; onClose: () => void }
               <label key={c.slug} className='flex items-center gap-2 text-sm'>
                 <input type='checkbox' className='size-4' checked={chosenBots.has(c.slug)} onChange={(e) => setBots(toggle(chosenBots, c.slug, e.target.checked))} />
                 {c.name} <span className='text-muted-foreground font-mono text-xs'>{c.slug}</span>
-                {ownerName(c.tenantId) && <span className='text-amber-600 text-xs'>đang thuộc {ownerName(c.tenantId)}</span>}
+                {ownerName(c.tenantId) && <span className='text-warning text-xs'>đang thuộc {ownerName(c.tenantId)}</span>}
               </label>
             ))}
           </fieldset>
@@ -256,7 +256,7 @@ function AssignForm({ tenant, onClose }: { tenant: Tenant; onClose: () => void }
               <label key={s.sourceId} className='flex items-center gap-2 text-sm'>
                 <input type='checkbox' className='size-4' checked={chosenSrcs.has(s.sourceId)} onChange={(e) => setSrcs(toggle(chosenSrcs, s.sourceId, e.target.checked))} />
                 {s.name} <span className='text-muted-foreground font-mono text-xs'>{s.sourceId}</span>
-                {ownerName(s.tenantId) && <span className='text-amber-600 text-xs'>đang thuộc {ownerName(s.tenantId)}</span>}
+                {ownerName(s.tenantId) && <span className='text-warning text-xs'>đang thuộc {ownerName(s.tenantId)}</span>}
               </label>
             ))}
           </fieldset>

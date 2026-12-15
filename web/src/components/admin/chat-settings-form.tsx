@@ -38,7 +38,7 @@ function Section({ title, description, children }: { title: string; description?
   return (
     <section className='grid gap-4'>
       <div>
-        <h3 className='text-sm font-semibold'>{title}</h3>
+        <h3 className='text-sm font-medium'>{title}</h3>
         {description && <p className='text-muted-foreground text-xs'>{description}</p>}
       </div>
       {children}
@@ -73,7 +73,7 @@ function WidgetPreview({ title, subtitle, avatarUrl, color }: { title: string; s
       <div className='flex items-center gap-3 px-4 py-3 text-white' style={{ background: color }}>
         <BotAvatar src={avatarUrl} color='rgba(255,255,255,.2)' className='size-9 rounded-xl after:rounded-xl' />
         <div className='min-w-0'>
-          <p className='truncate text-sm font-semibold'>{title}</p>
+          <p className='truncate text-sm font-medium'>{title}</p>
           <p className='truncate text-xs opacity-85'>{subtitle}</p>
         </div>
       </div>
@@ -277,7 +277,7 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
           <TabsContent value='limits' keepMounted className='bg-card grid gap-6 rounded-xl border p-5'>
             <Section title='Dung lượng dữ liệu' description='Tính theo mức chiếm DB thực tế (bài, đoạn, vector) của các bài chatbot này đọc. Hết hạn mức thì các nguồn liên quan không nhận thêm bài.'>
               <p className='text-sm'>
-                Đang dùng <span className='font-semibold'>{formatBytes(settings.usedBytes ?? 0)}</span>
+                Đang dùng <span className='font-medium'>{formatBytes(settings.usedBytes ?? 0)}</span>
                 {settings.limits.storageBytes ? ` / ${formatBytes(settings.limits.storageBytes)}` : ' (không giới hạn)'}
               </p>
               <FormField label='Giới hạn dung lượng (MB)' htmlFor='limStorage' optional hint='Để trống hoặc 0 = không giới hạn.'>
@@ -343,8 +343,8 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
           </TabsContent>
 
       {/* Thanh lưu dính đáy màn hình để không phải cuộn xuống tìm nút */}
-      <div className='bg-background/95 sticky bottom-0 z-10 -mx-1 flex items-center justify-between gap-3 border-t px-1 py-3 backdrop-blur'>
-        <span className={cn('text-xs', dirty ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
+      <div className='bg-background sticky bottom-0 z-10 -mx-1 flex items-center justify-between gap-3 border-t px-1 py-3'>
+        <span className={cn('text-xs', dirty ? 'text-warning' : 'text-muted-foreground')}>
           {dirty ? 'Có thay đổi chưa lưu' : 'Mọi thay đổi đã được lưu'}
         </span>
         <Button type='submit' disabled={save.isPending || !dirty}>

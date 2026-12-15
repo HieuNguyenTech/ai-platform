@@ -34,7 +34,7 @@ export default function AccountPage() {
       <PageHeader icon={Icons.lock} title='Tài khoản của tôi' description={me ? `${me.name} (${me.username}) · ${ROLE_LABEL[me.role]}` : undefined} />
       {me?.id ? (
         <form onSubmit={submit} className='grid max-w-sm gap-4'>
-          <h2 className='text-sm font-semibold'>Đổi mật khẩu</h2>
+          <h2 className='text-sm font-medium'>Đổi mật khẩu</h2>
           <FormField label='Mật khẩu hiện tại' htmlFor='old'>
             <Input id='old' name='old' type='password' autoComplete='current-password' required />
           </FormField>

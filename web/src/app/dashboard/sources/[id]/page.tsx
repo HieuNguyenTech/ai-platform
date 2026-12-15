@@ -89,8 +89,8 @@ function KeyValueTable({ rows, head }: { rows: [React.ReactNode, React.ReactNode
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
     <section className='grid gap-3'>
-      <h3 className='flex items-center gap-2 font-semibold'>
-        <span className='bg-primary/10 text-primary flex size-6 items-center justify-center rounded-full text-xs'>{n}</span>
+      <h3 className='flex items-center gap-2 font-medium'>
+        <span className='bg-muted text-muted-foreground flex size-6 items-center justify-center rounded-full text-xs'>{n}</span>
         {title}
       </h3>
       <div className='grid gap-3 text-sm'>{children}</div>
@@ -339,7 +339,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
               <Icons.post />
               Tài liệu
               <Badge variant='secondary' className='tabular-nums'>
-                {counts.data ? (counts.data.sync + counts.data.crawl + counts.data.manual).toLocaleString('vi-VN') : '–'}
+                {counts.data ? (counts.data.sync + counts.data.crawl + counts.data.manual + counts.data.faq).toLocaleString('vi-VN') : '–'}
               </Badge>
             </TabsTrigger>
             <TabsTrigger value='keys'>

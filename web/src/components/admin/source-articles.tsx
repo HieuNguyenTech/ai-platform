@@ -10,14 +10,15 @@ import { api, type ArticleRow, type Paginated } from '@/lib/api';
 import { formatBytes, formatRelative } from '@/lib/format';
 import { StatusBadge } from './status-badge';
 
-export type ArticleKind = 'sync' | 'crawl' | 'manual';
+export type ArticleKind = 'sync' | 'crawl' | 'manual' | 'faq';
 
 /** Loại tài liệu suy ra từ sourceType: web = crawl, manual = nhập thủ công, còn lại = đồng bộ từ hệ thống khác. */
-export const kindOf = (sourceType: string): ArticleKind => (sourceType === 'web' ? 'crawl' : sourceType === 'manual' ? 'manual' : 'sync');
+export const kindOf = (sourceType: string): ArticleKind => (sourceType === 'web' ? 'crawl' : sourceType === 'manual' ? 'manual' : sourceType === 'faq' ? 'faq' : 'sync');
 export const KIND_LABEL: Record<ArticleKind, { label: string; tone: 'info' | 'success' | 'neutral' }> = {
   sync: { label: 'Đồng bộ', tone: 'info' },
   crawl: { label: 'Crawl', tone: 'success' },
-  manual: { label: 'Thủ công', tone: 'neutral' }
+  manual: { label: 'Thủ công', tone: 'neutral' },
+  faq: { label: 'FAQ', tone: 'info' }
 };
 
 /** Danh sách bài của một nguồn: tìm kiếm, lọc loại/trạng thái/ngôn ngữ, sắp xếp, phân trang (trên URL). */

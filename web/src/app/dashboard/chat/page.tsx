@@ -212,7 +212,7 @@ export default function ChatLogPage() {
           },
           { id: 'fb', header: 'Đánh giá', cell: (m) =>
               m.feedback === 1 ? (
-                <Icons.thumbUp className='size-4 text-emerald-600' aria-label='Hữu ích' />
+                <Icons.thumbUp className='size-4 text-success' aria-label='Hữu ích' />
               ) : m.feedback === -1 ? (
                 <Icons.thumbDown className='text-destructive size-4' aria-label='Chưa hữu ích' />
               ) : (

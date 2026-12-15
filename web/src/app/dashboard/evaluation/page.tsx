@@ -417,7 +417,7 @@ function RunDetail({ id }: { id: string }) {
           <p className='font-medium'>
             So với lần trước ({r.compare.previous.label ?? formatRelative(r.compare.previous.startedAt)}: {r.compare.previous.passed}/{r.compare.previous.total}){' '}
             {delta !== null && delta !== 0 && (
-              <span className={delta > 0 ? 'text-emerald-600' : 'text-destructive'}>
+              <span className={delta > 0 ? 'text-success' : 'text-destructive'}>
                 {delta > 0 ? '+' : ''}
                 {delta} case đạt
               </span>
@@ -450,7 +450,7 @@ function ResultCard({ result: x, regressed, fixed }: { result: EvalResult; regre
   return (
     <div className={cn('rounded-lg border', !x.passed && 'border-destructive/30')}>
       <button type='button' onClick={() => setOpen(!open)} aria-expanded={open} className='flex w-full items-start gap-3 p-3 text-left'>
-        {x.passed ? <Icons.circleCheck className='mt-0.5 size-4 shrink-0 text-emerald-600' /> : <Icons.circleX className='text-destructive mt-0.5 size-4 shrink-0' />}
+        {x.passed ? <Icons.circleCheck className='mt-0.5 size-4 shrink-0 text-success' /> : <Icons.circleX className='text-destructive mt-0.5 size-4 shrink-0' />}
         <div className='grid min-w-0 flex-1 gap-1'>
           <span className='font-medium'>{x.question}</span>
           <div className='flex flex-wrap items-center gap-1.5'>

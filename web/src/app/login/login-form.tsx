@@ -13,10 +13,8 @@ export function LoginForm({ next, needsSetup }: { next?: string; needsSetup?: bo
   return (
     <div className='grid w-full max-w-sm gap-6'>
       <div className='grid gap-2'>
-        <div className='bg-primary text-primary-foreground flex size-10 items-center justify-center rounded-xl lg:hidden'>
-          <Icons.sparkles className='size-5' />
-        </div>
-        <h1 className='text-2xl font-semibold tracking-tight'>{needsSetup ? 'Tạo tài khoản quản trị' : 'Đăng nhập'}</h1>
+        <div className='bg-foreground text-background flex size-10 items-center justify-center rounded-lg font-medium lg:hidden'>G</div>
+        <h1 className='text-2xl font-medium'>{needsSetup ? 'Tạo tài khoản quản trị' : 'Đăng nhập'}</h1>
         <p className='text-muted-foreground text-sm'>
           {needsSetup ? 'Chưa có tài khoản nào. Tạo admin đầu tiên để bắt đầu.' : 'Đăng nhập bằng tài khoản được cấp để vào trang quản lý.'}
         </p>
