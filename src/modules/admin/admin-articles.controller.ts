@@ -24,6 +24,7 @@ import { EmbedderService } from '../ingestion/embedder.service';
 import { IngestionService } from '../ingestion/ingestion.service';
 import { crawl, crawlId } from './crawler';
 import { MANUAL_SOURCE_TYPE, ManualDoc, toIngestItem } from './manual-import';
+import { FAQ_SOURCE_TYPE } from '../training/training.service';
 
 const MAX_IMPORT_DOCS = 20;
 const MAX_CRAWL_PAGES = 30;
@@ -32,7 +33,8 @@ const WEB_SOURCE_TYPE = 'web';
 const KINDS: Record<string, string> = {
   crawl: `a.source_type = '${WEB_SOURCE_TYPE}'`,
   manual: `a.source_type = '${MANUAL_SOURCE_TYPE}'`,
-  sync: `a.source_type NOT IN ('${WEB_SOURCE_TYPE}','${MANUAL_SOURCE_TYPE}')`,
+  faq: `a.source_type = '${FAQ_SOURCE_TYPE}'`,
+  sync: `a.source_type NOT IN ('${WEB_SOURCE_TYPE}','${MANUAL_SOURCE_TYPE}','${FAQ_SOURCE_TYPE}')`,
 };
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
@@ -122,11 +124,12 @@ export class AdminArticlesController {
     const { rows } = await this.pool.query(
       `SELECT count(*) FILTER (WHERE ${KINDS.sync})::int AS sync,
               count(*) FILTER (WHERE ${KINDS.crawl})::int AS crawl,
-              count(*) FILTER (WHERE ${KINDS.manual})::int AS manual
+              count(*) FILTER (WHERE ${KINDS.manual})::int AS manual,
+              count(*) FILTER (WHERE ${KINDS.faq})::int AS faq
          FROM articles a WHERE a.source_id=$1 AND a.status <> 'deleted'`,
       [sourceId],
     );
-    return rows[0] as { sync: number; crawl: number; manual: number };
+    return rows[0] as { sync: number; crawl: number; manual: number; faq: number };
   }
 
   @Get('sources/:id/articles')
