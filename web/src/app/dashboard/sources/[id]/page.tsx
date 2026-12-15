@@ -339,7 +339,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
               <Icons.post />
               Tài liệu
               <Badge variant='secondary' className='tabular-nums'>
-                {counts.data ? (counts.data.sync + counts.data.crawl + counts.data.manual + counts.data.faq).toLocaleString('vi-VN') : '–'}
+                {counts.data ? ((counts.data.sync ?? 0) + (counts.data.crawl ?? 0) + (counts.data.manual ?? 0) + (counts.data.faq ?? 0)).toLocaleString('vi-VN') : '–'}
               </Badge>
             </TabsTrigger>
             <TabsTrigger value='keys'>
