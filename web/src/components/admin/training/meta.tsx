@@ -59,3 +59,9 @@ export function CauseBadge({ cause }: { cause: TrainingCause | null }) {
   const c = CAUSES[cause ?? 'unknown'];
   return <StatusBadge label={c.label} tone={c.tone} title={c.hint} />;
 }
+
+export const RESOLUTION: Record<NonNullable<TrainingItem['resolution']>, string> = {
+  faq: 'Đã tạo FAQ',
+  article_update: 'Đã sửa bài viết hoặc prompt',
+  ignored: 'Bỏ qua'
+};

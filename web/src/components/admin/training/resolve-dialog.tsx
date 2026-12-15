@@ -1,11 +1,12 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { FormField } from '@/components/admin/form-field';
 import { StatusBadge } from '@/components/admin/status-badge';
-import { ACTIONS, CAUSES, CauseBadge, STATUS } from '@/components/admin/training/meta';
+import { ACTIONS, CAUSES, CauseBadge, RESOLUTION, STATUS } from '@/components/admin/training/meta';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -30,7 +31,7 @@ import {
   type TrainingItem
 } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { formatNumber, formatRelative } from '@/lib/format';
+import { formatDate, formatNumber, formatRelative } from '@/lib/format';
 
 /** Hộp thoại xử lý một câu hỏi trong hàng đợi huấn luyện: tạo FAQ, ghi nhận đã sửa, bỏ qua hoặc mở lại. */
 export function ResolveDialog({
@@ -364,14 +365,58 @@ function ResolveForm({
           </FormField>
         </section>
       ) : (
-        <div className='flex flex-wrap items-center gap-2 text-sm'>
-          <StatusBadge label={STATUS[item.status].label} tone={STATUS[item.status].tone} />
-          {item.note ? (
-            <span className='text-muted-foreground'>{item.note}</span>
-          ) : (
-            <span className='text-muted-foreground'>Không có ghi chú</span>
+        <section className='grid gap-3'>
+          <h3 className='text-sm font-medium'>Đã xử lý như thế nào</h3>
+          <div className='bg-muted/40 grid gap-2 rounded-lg border p-3 text-sm'>
+            <div className='flex flex-wrap items-center gap-2'>
+              <StatusBadge label={STATUS[item.status].label} tone={STATUS[item.status].tone} />
+              {item.resolution && (
+                <span className='font-medium'>{RESOLUTION[item.resolution]}</span>
+              )}
+              {item.resolvedAt && (
+                <span className='text-muted-foreground text-xs'>{formatDate(item.resolvedAt)}</span>
+              )}
+            </div>
+            <p className='text-muted-foreground'>
+              {item.note ? `Ghi chú: ${item.note}` : 'Không có ghi chú'}
+            </p>
+          </div>
+          {item.resolution === 'faq' && item.resolutionRef && (
+            <div className='grid gap-3 rounded-lg border p-4 text-sm'>
+              {item.resolutionRef.question && (
+                <FormField label='Câu hỏi đã dạy'>
+                  <p>{item.resolutionRef.question}</p>
+                </FormField>
+              )}
+              {item.resolutionRef.answer ? (
+                <FormField label='Câu trả lời đã dạy'>
+                  <p className='max-h-40 overflow-y-auto whitespace-pre-wrap'>
+                    {item.resolutionRef.answer}
+                  </p>
+                </FormField>
+              ) : (
+                <p className='text-muted-foreground'>
+                  Bài FAQ này được tạo trước khi hệ thống lưu nội dung câu trả lời, hãy xem trong
+                  danh sách tài liệu của nguồn
+                </p>
+              )}
+              {item.resolutionRef.sourceId && (
+                <p className='text-muted-foreground text-xs'>
+                  Lưu trong nguồn{' '}
+                  <Link
+                    href={`/dashboard/sources/${encodeURIComponent(item.resolutionRef.sourceId)}?kind=faq`}
+                    className='text-foreground underline underline-offset-4'
+                  >
+                    {item.resolutionRef.sourceId}
+                  </Link>
+                  {item.resolutionRef.adjusted?.length
+                    ? `. Đã chỉnh theo luật của bot: ${item.resolutionRef.adjusted.join('; ')}`
+                    : ''}
+                </p>
+              )}
+            </div>
           )}
-        </div>
+        </section>
       )}
 
       <DialogFooter className='items-center gap-2 sm:justify-between'>

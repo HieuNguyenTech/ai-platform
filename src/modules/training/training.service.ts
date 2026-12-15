@@ -148,7 +148,7 @@ export class TrainingService implements OnApplicationBootstrap, OnApplicationShu
   }
 
   async list(q: Record<string, unknown>) {
-    const p = parseList(q, { occurrences: 'occurrences', last: '"lastSeenAt"', created: '"createdAt"' }, 'occurrences.desc', 'id DESC');
+    const p = parseList(q, { occurrences: 'occurrences', last: '"lastSeenAt"', created: '"createdAt"', resolved: '"resolvedAt"' }, 'occurrences.desc', 'id DESC');
     const status = qs(q.status) ?? 'open';
     if (status !== 'all' && !(TRAINING_STATUSES as readonly string[]).includes(status)) throw new BadRequestException('status không hợp lệ');
     const source = qs(q.source);
@@ -204,6 +204,50 @@ export class TrainingService implements OnApplicationBootstrap, OnApplicationShu
       [randomUUID(), body.slug.trim(), body.query.trim().slice(0, 2000), isStr(body.note) ? body.note.slice(0, 2000) : null],
     );
     return { id: rows[0].id };
+  }
+
+  /**
+   * Quản trị viên tự đưa một lượt chat vào hàng đợi (vd. người dùng chấm nhầm 👍 hoặc quên chấm nên bộ thu thập tự động bỏ sót).
+   * Giữ đủ ngữ cảnh như mục tự thu thập: câu bot đã trả lời, bằng chứng truy xuất và nguyên nhân dự đoán.
+   * Câu đã có trong hàng đợi (dù từ nguồn nào) thì không tạo bản trùng, trả về mục sẵn có và trạng thái của nó.
+   */
+  async addFromMessage(messageId: string, note?: string) {
+    if (!UUID_RE.test(messageId)) throw new BadRequestException('invalid messageId');
+    const { rows } = await this.pool.query(
+      `SELECT m.id, m.collection_slug AS slug, m.query, m.answer, m.status, m.error_message AS "errorMessage",
+              r.hits, r.top_similarity::float8 AS "topSimilarity"
+         FROM chat_messages m
+         LEFT JOIN LATERAL (
+           SELECT hits, top_similarity FROM retrieval_logs r
+            WHERE r.collection_slug = m.collection_slug
+              AND r.created_at BETWEEN m.created_at - interval '5 seconds' AND m.created_at + interval '2 minutes'
+            ORDER BY (lower(trim(r.query)) = lower(trim(m.query))) DESC, abs(extract(epoch FROM r.created_at - m.created_at)) LIMIT 1
+         ) r ON true
+        WHERE m.id = $1 AND ${slugScope('m.collection_slug')}`,
+      [messageId],
+    );
+    const m = rows[0];
+    if (!m) throw new NotFoundException('Không có tin nhắn này');
+
+    const existing = (
+      await this.pool.query(
+        `SELECT id, status FROM training_items WHERE collection_slug=$1 AND query_key = lower(trim($2)) ORDER BY (status = 'open') DESC, created_at DESC LIMIT 1`,
+        [m.slug, m.query],
+      )
+    ).rows[0];
+    if (existing) return { id: existing.id as string, status: existing.status as string, existed: true };
+
+    // Admin xác định lượt này chưa tốt: phân loại như một lượt bị 👎 (hoặc lỗi nếu Dify báo lỗi).
+    const c = classify({ source: m.status === 'error' ? 'error' : 'feedback', hits: m.hits, topSimilarity: m.topSimilarity });
+    const payload = m.status === 'error' ? { error: m.errorMessage } : { answer: m.answer };
+    const { rows: ins } = await this.pool.query(
+      `INSERT INTO training_items (id, collection_slug, source, query, query_key, sample_message_id, payload, note, cause, suggested_action, evidence)
+       VALUES ($1, $2, 'manual', $3, lower(trim($3)), $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (collection_slug, source, query_key) DO UPDATE SET last_seen_at = NOW()
+       RETURNING id, status`,
+      [randomUUID(), m.slug, String(m.query).slice(0, 2000), m.id, JSON.stringify(payload), isStr(note) && note.trim() ? note.trim().slice(0, 2000) : null, c.cause, c.suggestedAction, JSON.stringify(c.evidence)],
+    );
+    return { id: ins[0].id as string, status: ins[0].status as string, existed: false };
   }
 
   async resolve(id: string, body: ResolveInput) {
@@ -269,6 +313,7 @@ export class TrainingService implements OnApplicationBootstrap, OnApplicationShu
     // Mã cố định theo mục huấn luyện: mở lại rồi tạo FAQ lần nữa thì cập nhật bài cũ, không tạo bản trùng.
     const [r] = await this.ingestion.ingest(source, plan.sourceType, [{ ...item, id: `faq-${training.id}` }]);
     if (r.status === 'failed') throw new BadRequestException(r.reason ?? 'Không tạo được bài FAQ');
-    return { sourceId: source.source_id, sourceType: plan.sourceType, externalId: r.id, jobId: r.jobId ?? null, ingest: r.status, adjusted: plan.adjusted };
+    // question/answer được lưu lại để trang Huấn luyện hiện được bot đã được dạy câu trả lời nào.
+    return { sourceId: source.source_id, sourceType: plan.sourceType, externalId: r.id, jobId: r.jobId ?? null, ingest: r.status, adjusted: plan.adjusted, question, answer: body.answer.trim() };
   }
 }

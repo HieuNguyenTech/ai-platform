@@ -116,7 +116,9 @@ export type TrainingItem = {
   sampleMessageId: string | null;
   payload: { answer?: string; error?: string; bestSimilarity?: number | null };
   status: 'open' | 'resolved' | 'ignored';
-  resolution: string | null;
+  resolution: 'faq' | 'article_update' | 'ignored' | null;
+  resolutionRef: { sourceId?: string; sourceType?: string; externalId?: string; question?: string; answer?: string; adjusted?: string[] } | null;
+  resolvedAt: string | null;
   note: string | null;
   cause: TrainingCause | null;
   suggestedAction: TrainingAction | null;

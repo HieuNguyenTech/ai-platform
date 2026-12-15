@@ -4,13 +4,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/admin/page-header';
-import { StatusBadge } from '@/components/admin/status-badge';
-import { CAUSE_ORDER, CAUSES, CauseBadge, SOURCES, STATUS } from '@/components/admin/training/meta';
+
+import {
+  CAUSE_ORDER,
+  CAUSES,
+  CauseBadge,
+  RESOLUTION,
+  SOURCES
+} from '@/components/admin/training/meta';
 import { ResolveDialog } from '@/components/admin/training/resolve-dialog';
 import { DataTable } from '@/components/data-table/data-table';
 import { FilterSelect } from '@/components/data-table/filter-select';
 import { Icons } from '@/components/icons';
 import { LoadingButton } from '@/components/ui/loading-button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useListParams } from '@/hooks/use-list-params';
 import {
   api,
@@ -19,11 +26,17 @@ import {
   type TrainingInsight,
   type TrainingItem
 } from '@/lib/api';
-import { formatNumber, formatRelative } from '@/lib/format';
+import { formatDate, formatNumber, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 /** Backend tự quét log mỗi phút; trang hỏi lại thường xuyên để hiện mục mới mà không cần tải lại (tạm dừng khi tab bị ẩn). */
 const REFRESH_MS = 30_000;
+
+const TABS: { value: TrainingItem['status']; label: string }[] = [
+  { value: 'open', label: 'Cần xử lý' },
+  { value: 'resolved', label: 'Đã xử lý' },
+  { value: 'ignored', label: 'Đã bỏ qua' }
+];
 
 /** Hàng đợi huấn luyện bot: câu hỏi bot trả lời chưa tốt, nguyên nhân dự đoán và cách xử lý. */
 export default function TrainingPage() {
@@ -65,8 +78,19 @@ export default function TrainingPage() {
     onError: (e: Error) => toast.error(e.message)
   });
 
+  const counts = useQuery({
+    queryKey: ['training', 'counts', slug ?? ''],
+    queryFn: () =>
+      api<{ status: TrainingItem['status']; n: number }[]>(
+        `training/counts${slug ? `?slug=${encodeURIComponent(slug)}` : ''}`
+      ),
+    refetchInterval: REFRESH_MS
+  });
+  const countOf = (status: TrainingItem['status']) =>
+    (counts.data ?? []).filter((c) => c.status === status).reduce((a, c) => a + c.n, 0);
+  const view = (list.filters.status as TrainingItem['status'] | undefined) ?? 'open';
+  const history = view !== 'open';
   const byCause = new Map((insights.data ?? []).map((i) => [i.cause, i]));
-  const totalOpen = (insights.data ?? []).reduce((a, i) => a + i.items, 0);
 
   return (
     <>
@@ -84,34 +108,58 @@ export default function TrainingPage() {
         }
       />
 
+      <Tabs
+        value={view}
+        onValueChange={(v) =>
+          list.set({
+            status: v === 'open' ? null : String(v),
+            cause: null,
+            sort: v === 'open' ? null : 'resolved.desc'
+          })
+        }
+      >
+        <TabsList variant='line' className='border-b'>
+          {TABS.map((t) => (
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label}
+              <span className='text-muted-foreground tabular-nums'>
+                {formatNumber(countOf(t.value))}
+              </span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+
       {/* Bộ lọc nhanh theo nguyên nhân; bấm lần nữa để bỏ chọn. Giải thích từng nguyên nhân nằm ở tooltip của nhãn. */}
-      <div className='grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6'>
-        {CAUSE_ORDER.map((c) => {
-          const i = byCause.get(c);
-          const active = list.filters.cause === c;
-          return (
-            <button
-              key={c}
-              type='button'
-              title={CAUSES[c].hint}
-              onClick={() => list.set({ cause: active ? null : c })}
-              aria-pressed={active}
-              className={cn(
-                'bg-card hover:bg-muted/50 grid gap-1 rounded-xl border px-4 py-3 text-left transition-colors',
-                active && 'border-foreground/40 bg-muted/60'
-              )}
-            >
-              <CauseBadge cause={c} />
-              <span className='text-2xl font-medium tabular-nums'>
-                {formatNumber(i?.items ?? 0)}
-              </span>
-              <span className='text-muted-foreground text-xs'>
-                {i ? `Hỏi ${formatNumber(i.occurrences)} lần` : 'Chưa có'}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {!history && (
+        <div className='grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6'>
+          {CAUSE_ORDER.map((c) => {
+            const i = byCause.get(c);
+            const active = list.filters.cause === c;
+            return (
+              <button
+                key={c}
+                type='button'
+                title={CAUSES[c].hint}
+                onClick={() => list.set({ cause: active ? null : c })}
+                aria-pressed={active}
+                className={cn(
+                  'bg-card hover:bg-muted/50 grid gap-1 rounded-xl border px-4 py-3 text-left transition-colors',
+                  active && 'border-foreground/40 bg-muted/60'
+                )}
+              >
+                <CauseBadge cause={c} />
+                <span className='text-2xl font-medium tabular-nums'>
+                  {formatNumber(i?.items ?? 0)}
+                </span>
+                <span className='text-muted-foreground text-xs'>
+                  {i ? `Hỏi ${formatNumber(i.occurrences)} lần` : 'Chưa có'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <DataTable
         list={list}
@@ -145,21 +193,15 @@ export default function TrainingPage() {
               value={list.filters.source}
               onChange={(v) => list.set({ source: v })}
             />
-            <FilterSelect
-              label='Chờ xử lý'
-              items={[
-                { value: 'resolved', label: 'Đã xử lý' },
-                { value: 'ignored', label: 'Đã bỏ qua' },
-                { value: 'all', label: 'Tất cả trạng thái' }
-              ]}
-              value={list.filters.status}
-              onChange={(v) => list.set({ status: v })}
-            />
           </>
         }
         empty={{
           icon: Icons.school,
-          title: totalOpen ? 'Không có mục nào khớp bộ lọc' : 'Chưa có câu hỏi cần xử lý',
+          title: list.isFiltered
+            ? 'Không có mục nào khớp bộ lọc'
+            : history
+              ? 'Chưa có câu hỏi nào ở mục này'
+              : 'Chưa có câu hỏi cần xử lý',
           description:
             'Các câu bị đánh giá thấp, lỗi hoặc không tìm thấy nội dung sẽ tự xuất hiện ở đây, cập nhật mỗi phút'
         }}
@@ -189,20 +231,41 @@ export default function TrainingPage() {
             align: 'right',
             cell: (r) => <span className='tabular-nums'>{formatNumber(r.occurrences)}</span>
           },
-          {
-            id: 'status',
-            header: 'Trạng thái',
-            cell: (r) => <StatusBadge label={STATUS[r.status].label} tone={STATUS[r.status].tone} />
-          },
-          {
-            id: 'last',
-            header: 'Lần cuối',
-            sortKey: 'last',
-            align: 'right',
-            cell: (r) => (
-              <span className='text-muted-foreground'>{formatRelative(r.lastSeenAt)}</span>
-            )
-          }
+          ...(history
+            ? [
+                {
+                  id: 'resolution',
+                  header: 'Cách xử lý',
+                  cell: (r: TrainingItem) => (
+                    <span>{r.resolution ? RESOLUTION[r.resolution] : '—'}</span>
+                  )
+                },
+                {
+                  id: 'resolvedAt',
+                  header: 'Xử lý lúc',
+                  sortKey: 'resolved',
+                  align: 'right' as const,
+                  cell: (r: TrainingItem) => (
+                    <span
+                      className='text-muted-foreground'
+                      title={r.resolvedAt ? formatDate(r.resolvedAt) : undefined}
+                    >
+                      {r.resolvedAt ? formatRelative(r.resolvedAt) : '—'}
+                    </span>
+                  )
+                }
+              ]
+            : [
+                {
+                  id: 'last',
+                  header: 'Lần cuối',
+                  sortKey: 'last',
+                  align: 'right' as const,
+                  cell: (r: TrainingItem) => (
+                    <span className='text-muted-foreground'>{formatRelative(r.lastSeenAt)}</span>
+                  )
+                }
+              ])
         ]}
       />
 

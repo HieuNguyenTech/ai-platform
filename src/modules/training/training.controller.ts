@@ -35,8 +35,10 @@ export class TrainingController {
     return this.training.collect(Array.isArray(body?.sources) ? body.sources : undefined);
   }
 
+  /** Thêm tay: { slug, query, note? } hoặc { messageId, note? } để đưa một lượt chat vào (giữ câu trả lời và bằng chứng truy xuất). */
   @Post('items')
-  add(@Body() body: { slug?: string; query?: string; note?: string }) {
+  add(@Body() body: { slug?: string; query?: string; note?: string; messageId?: string }) {
+    if (body?.messageId) return this.training.addFromMessage(String(body.messageId), body.note);
     return this.training.add(body);
   }
 
