@@ -158,132 +158,133 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
 
   return (
     <>
-      <PageHeader
-        title={
-          c ? (
-            <span className='flex flex-wrap items-center gap-2'>
-              {c.name}
-              <StatusBadge status={s?.chatEnabled ? 'enabled' : 'disabled'} />
-            </span>
-          ) : (
-            <Skeleton className='h-7 w-56' />
-          )
-        }
-        description={c && <span className='font-mono'>{c.slug}</span>}
-        actions={c && <RowActions actions={actions(c)} />}
-      />
-
-      <div className='grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]'>
-        <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className='min-w-0 gap-5'>
-          <div className='-mx-1 overflow-x-auto px-1'>
-            <TabsList variant='line' className='w-max border-b'>
-              <TabsTrigger value='overview'>Tổng quan</TabsTrigger>
-              <TabsTrigger value='data'>Dữ liệu</TabsTrigger>
-              <TabsTrigger value='memory'>Bộ nhớ</TabsTrigger>
-              {CHAT_TABS.map((t) => (
-                <TabsTrigger key={t.value} value={t.value}>
-                  {t.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-
-          <TabsContent value='overview' className='grid gap-5'>
-            {c && s ? (
-              <Readiness steps={steps} onGo={setTab} />
-            ) : (
-              <Skeleton className='h-56 w-full rounded-xl' />
-            )}
-            <div className='grid gap-4 sm:grid-cols-2'>
-              <StatCard
-                label='Số bài đang đọc'
-                value={formatNumber(c?.matchingArticles)}
-                hint='Khớp các nguồn đã chọn'
-                loading={bot.isLoading}
-              />
-              <StatCard
-                label='Dung lượng'
-                value={formatBytes(s?.usedBytes)}
-                hint={
-                  s?.limits.storageBytes
-                    ? `Giới hạn ${formatBytes(s.limits.storageBytes)}`
-                    : 'Không giới hạn'
-                }
-                loading={chat.isLoading}
-              />
-              <StatCard
-                tone={s?.chatEnabled ? 'success' : 'neutral'}
-                label='Chat'
-                value={s ? (s.chatEnabled ? 'Đang bật' : 'Đang tắt') : '—'}
-                hint={s?.hasDifyKey ? 'Đã có khóa Dify' : 'Chưa có khóa Dify'}
-                loading={chat.isLoading}
-              />
-              <StatCard
-                label='Cập nhật'
-                value={c ? formatRelative(c.updatedAt) : '—'}
-                loading={bot.isLoading}
-              />
-            </div>
-            {s && (
-              <Card className='flex-row items-center gap-3 p-4'>
-                <BotAvatar
-                  src={s.widget.avatarUrl}
-                  color={s.widget.color ?? DEFAULT_COLOR}
-                  className='size-10 rounded-xl after:rounded-xl'
-                />
-                <div className='grid min-w-0'>
-                  <span className='truncate text-sm font-medium'>{s.widget.title || s.name}</span>
-                  <span className='text-muted-foreground truncate text-xs'>
-                    {s.widget.greeting || 'Chưa đặt lời chào'}
-                  </span>
-                </div>
-                <Button
-                  size='sm'
-                  variant='outline'
-                  className='ml-auto'
-                  onClick={() => setTab('look')}
-                >
-                  Sửa giao diện
-                </Button>
-              </Card>
-            )}
-          </TabsContent>
-
-          <TabsContent value='data'>
-            <Card className='p-5'>
-              {c ? (
-                <CollectionForm
-                  key={`${c.slug}-${c.updatedAt}`}
-                  current={c}
-                  onSaved={(r) => {
-                    toast.success(
-                      `Đã lưu, chatbot đang đọc ${formatNumber(r.matchingArticles)} bài`
-                    );
-                    qc.invalidateQueries({ queryKey: ['collection', slug] });
-                    qc.invalidateQueries({ queryKey: ['collections'] });
-                    qc.invalidateQueries({ queryKey: ['chat-settings', slug] });
-                  }}
-                />
+      {/* Từ xl: workspace cao đúng bằng màn hình, mỗi bên cuộn riêng nên khung chat luôn thấy trọn vẹn, không phải kéo trang. */}
+      <div className='grid gap-6 xl:h-[calc(100dvh-var(--header-height)-5rem)] xl:grid-cols-[minmax(0,1fr)_400px]'>
+        <div className='flex min-w-0 flex-col gap-6 xl:-mr-2 xl:overflow-y-auto xl:pr-2'>
+          <PageHeader
+            title={
+              c ? (
+                <span className='flex flex-wrap items-center gap-2'>
+                  {c.name}
+                  <StatusBadge status={s?.chatEnabled ? 'enabled' : 'disabled'} />
+                </span>
               ) : (
-                <Skeleton className='h-48 w-full' />
+                <Skeleton className='h-7 w-56' />
+              )
+            }
+            description={c && <span className='font-mono'>{c.slug}</span>}
+            actions={c && <RowActions actions={actions(c)} />}
+          />
+          <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className='min-w-0 gap-5'>
+            <div className='bg-background sticky top-0 z-10 -mx-1 overflow-x-auto px-1'>
+              <TabsList variant='line' className='w-max border-b'>
+                <TabsTrigger value='overview'>Tổng quan</TabsTrigger>
+                <TabsTrigger value='data'>Dữ liệu</TabsTrigger>
+                <TabsTrigger value='memory'>Bộ nhớ</TabsTrigger>
+                {CHAT_TABS.map((t) => (
+                  <TabsTrigger key={t.value} value={t.value}>
+                    {t.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+
+            <TabsContent value='overview' className='grid gap-5'>
+              {c && s ? (
+                <Readiness steps={steps} onGo={setTab} />
+              ) : (
+                <Skeleton className='h-56 w-full rounded-xl' />
               )}
-            </Card>
-          </TabsContent>
+              <div className='grid gap-4 sm:grid-cols-2'>
+                <StatCard
+                  label='Số bài đang đọc'
+                  value={formatNumber(c?.matchingArticles)}
+                  hint='Khớp các nguồn đã chọn'
+                  loading={bot.isLoading}
+                />
+                <StatCard
+                  label='Dung lượng'
+                  value={formatBytes(s?.usedBytes)}
+                  hint={
+                    s?.limits.storageBytes
+                      ? `Giới hạn ${formatBytes(s.limits.storageBytes)}`
+                      : 'Không giới hạn'
+                  }
+                  loading={chat.isLoading}
+                />
+                <StatCard
+                  tone={s?.chatEnabled ? 'success' : 'neutral'}
+                  label='Chat'
+                  value={s ? (s.chatEnabled ? 'Đang bật' : 'Đang tắt') : '—'}
+                  hint={s?.hasDifyKey ? 'Đã có khóa Dify' : 'Chưa có khóa Dify'}
+                  loading={chat.isLoading}
+                />
+                <StatCard
+                  label='Cập nhật'
+                  value={c ? formatRelative(c.updatedAt) : '—'}
+                  loading={bot.isLoading}
+                />
+              </div>
+              {s && (
+                <Card className='flex-row items-center gap-3 p-4'>
+                  <BotAvatar
+                    src={s.widget.avatarUrl}
+                    color={s.widget.color ?? DEFAULT_COLOR}
+                    className='size-10 rounded-xl after:rounded-xl'
+                  />
+                  <div className='grid min-w-0'>
+                    <span className='truncate text-sm font-medium'>{s.widget.title || s.name}</span>
+                    <span className='text-muted-foreground truncate text-xs'>
+                      {s.widget.greeting || 'Chưa đặt lời chào'}
+                    </span>
+                  </div>
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    className='ml-auto'
+                    onClick={() => setTab('look')}
+                  >
+                    Sửa giao diện
+                  </Button>
+                </Card>
+              )}
+            </TabsContent>
 
-          <TabsContent value='memory'>
-            <MemoryPanel slug={slug} />
-          </TabsContent>
+            <TabsContent value='data'>
+              <Card className='p-5'>
+                {c ? (
+                  <CollectionForm
+                    key={`${c.slug}-${c.updatedAt}`}
+                    current={c}
+                    onSaved={(r) => {
+                      toast.success(
+                        `Đã lưu, chatbot đang đọc ${formatNumber(r.matchingArticles)} bài`
+                      );
+                      qc.invalidateQueries({ queryKey: ['collection', slug] });
+                      qc.invalidateQueries({ queryKey: ['collections'] });
+                      qc.invalidateQueries({ queryKey: ['chat-settings', slug] });
+                    }}
+                  />
+                ) : (
+                  <Skeleton className='h-48 w-full' />
+                )}
+              </Card>
+            </TabsContent>
 
-          {chat.error && <p className='text-destructive text-sm'>{chat.error.message}</p>}
-          {s ? (
-            <ChatSettingsForm key={s.slug} settings={s} hidden={!CHAT_TAB_VALUES.includes(tab)} />
-          ) : (
-            CHAT_TAB_VALUES.includes(tab) && <Skeleton className='h-64 w-full' />
-          )}
-        </Tabs>
+            <TabsContent value='memory'>
+              <MemoryPanel slug={slug} />
+            </TabsContent>
 
-        {/* Dính theo viewport: top = chiều cao header + khoảng hở, cao đúng phần còn lại nên không tạo thêm thanh cuộn của trang */}
-        <div className='h-[600px] xl:sticky xl:top-[calc(var(--header-height)+0.75rem)] xl:h-[calc(100dvh-var(--header-height)-1.5rem)]'>
+            {chat.error && <p className='text-destructive text-sm'>{chat.error.message}</p>}
+            {s ? (
+              <ChatSettingsForm key={s.slug} settings={s} hidden={!CHAT_TAB_VALUES.includes(tab)} />
+            ) : (
+              CHAT_TAB_VALUES.includes(tab) && <Skeleton className='h-64 w-full' />
+            )}
+          </Tabs>
+        </div>
+
+        <div className='h-[600px] xl:h-full'>
           <DirectChatPanel slug={slug} settings={s} />
         </div>
       </div>

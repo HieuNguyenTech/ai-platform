@@ -1,0 +1,278 @@
+'use client';
+
+import Link from 'next/link';
+import { CodeBlock } from '@/components/admin/copy';
+import { Section } from '@/components/admin/section';
+import { StatusBadge } from '@/components/admin/status-badge';
+import { Icons } from '@/components/icons';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import type { Source } from '@/lib/api';
+import {
+  curlSample,
+  nodeSample,
+  phpSample,
+  pythonSample,
+  rawSamplePayload,
+  samplePayload,
+  type IntegrationInfo
+} from '@/lib/integration-docs';
+
+export type SourceDetail = Source & {
+  integration: {
+    baseUrl: string;
+    ingestPath: string;
+    maxItemsPerRequest: number;
+    maxBodyMb: number;
+    signatureWindowSec: number;
+  };
+};
+
+function KeyValueTable({
+  rows,
+  head
+}: {
+  rows: [React.ReactNode, React.ReactNode][];
+  head?: [string, string];
+}) {
+  return (
+    <div className='overflow-hidden rounded-lg border'>
+      <Table>
+        {head && (
+          <TableHeader>
+            <TableRow className='bg-muted/40 hover:bg-muted/40'>
+              <TableHead className='w-56 ps-4'>{head[0]}</TableHead>
+              <TableHead className='pe-4'>{head[1]}</TableHead>
+            </TableRow>
+          </TableHeader>
+        )}
+        <TableBody>
+          {rows.map(([k, v], i) => (
+            <TableRow key={i} className='hover:bg-transparent'>
+              <TableCell className='w-56 ps-4 align-top font-medium whitespace-normal'>
+                {k}
+              </TableCell>
+              <TableCell className='text-muted-foreground pe-4 whitespace-normal'>{v}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <section className='grid gap-3'>
+      <h3 className='flex items-center gap-2 font-medium'>
+        <span className='bg-muted text-muted-foreground flex size-6 items-center justify-center rounded-full text-xs'>
+          {n}
+        </span>
+        {title}
+      </h3>
+      <div className='grid gap-3 text-sm'>{children}</div>
+    </section>
+  );
+}
+
+const code = (v: string) => (
+  <code className='bg-muted rounded px-1 py-0.5 font-mono text-xs'>{v}</code>
+);
+
+/** Tài liệu tích hợp: gọi API, ký HMAC, nội dung gửi, code mẫu, mã lỗi. */
+export function DocsSection({ s }: { s: SourceDetail }) {
+  const info: IntegrationInfo = {
+    sourceId: s.sourceId,
+    sourceType: 'article',
+    baseUrl: s.integration.baseUrl,
+    ingestPath: s.integration.ingestPath
+  };
+  const url = `${info.baseUrl}${info.ingestPath}`;
+  return (
+    <Section
+      title='Tài liệu tích hợp'
+      description='Hệ thống nguồn gửi dữ liệu sang; platform tự chia đoạn, tạo embedding và đưa vào các chatbot có luật lọc khớp. Gửi lại cùng bài với version lớn hơn để cập nhật.'
+    >
+      <div className='grid gap-8'>
+        {s.integration.baseUrl.includes('localhost') && (
+          <Alert>
+            <Icons.info />
+            <AlertDescription>
+              Địa chỉ trong ví dụ đang là {s.integration.baseUrl}. Đặt PUBLIC_BASE_URL trên server
+              thành địa chỉ hệ thống nguồn gọi tới được.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <Step n={1} title='Gọi API'>
+          <KeyValueTable
+            rows={[
+              ['Thêm hoặc cập nhật bài', code(`POST ${url}`)],
+              ['Xóa bài', code(`DELETE ${url}/:id?sourceType=…&version=…&language=vi`)],
+              ['Xem bài đã gửi', code(`GET ${url}?status=&language=&limit=&cursor=`)],
+              [
+                'Giới hạn',
+                `${s.integration.maxItemsPerRequest} bài mỗi request, body tối đa ${s.integration.maxBodyMb} MB`
+              ],
+              [
+                'Loại nội dung (sourceType)',
+                'Tự đặt cho từng bài, ví dụ article, product. Cùng mã bài nhưng khác loại là hai bài khác nhau.'
+              ]
+            ]}
+          />
+        </Step>
+
+        <Step n={2} title='Ký request bằng HMAC-SHA256'>
+          <p className='text-muted-foreground'>
+            Mỗi request gửi 4 header. Chữ ký là HMAC-SHA256 dạng hex, khóa là secret, nội dung là 5
+            phần nối bằng ký tự xuống dòng:
+          </p>
+          <CodeBlock
+            label='Chuỗi cần ký'
+            code={'timestamp\\nnonce\\nMETHOD\\npathAndQuery\\nrawBody'}
+          />
+          <KeyValueTable
+            head={['Header', 'Giá trị']}
+            rows={[
+              [code('X-Source-Id'), code(s.sourceId)],
+              [
+                code('X-Timestamp'),
+                `Unix time (giây). Lệch quá ${s.integration.signatureWindowSec} giây so với server sẽ bị từ chối`
+              ],
+              [code('X-Nonce'), 'Chuỗi ngẫu nhiên cho mỗi request (khuyến nghị)'],
+              [code('X-Signature'), 'Chữ ký hex, chữ thường']
+            ]}
+          />
+          <ul className='text-muted-foreground list-disc space-y-1 ps-5'>
+            <li>
+              <span className='text-foreground font-medium'>pathAndQuery</span>: đường dẫn kèm query
+              đúng như gửi đi, không gồm tên miền (ví dụ {code(info.ingestPath)}).
+            </li>
+            <li>
+              <span className='text-foreground font-medium'>rawBody</span>: đúng chuỗi byte gửi đi;
+              request GET và DELETE dùng chuỗi rỗng.
+            </li>
+            <li>Đồng hồ máy chủ nguồn cần đồng bộ (NTP).</li>
+          </ul>
+        </Step>
+
+        <Step n={3} title='Nội dung gửi'>
+          <p className='text-muted-foreground'>
+            Cách đơn giản nhất: đưa nguyên bản ghi của bạn vào {code('items')}, tên field tùy ý.
+            Platform tự tìm mã, tiêu đề, thời gian cập nhật và quét mọi field còn lại. Mọi field gửi
+            sang đều có thể được chatbot trả lời cho khách, nên đừng gửi thông tin nội bộ.
+          </p>
+          <CodeBlock label='Nguyên bản ghi' code={rawSamplePayload(info)} />
+          <p className='text-muted-foreground'>
+            Hoặc tự soạn theo mẫu chuẩn để kiểm soát chính xác nội dung:
+          </p>
+          <CodeBlock label='Mẫu chuẩn' code={samplePayload(info)} />
+          <KeyValueTable
+            head={['Trường', 'Ý nghĩa']}
+            rows={[
+              [<>{code('id')} · bắt buộc</>, 'Mã bài ở hệ thống nguồn (chuỗi)'],
+              [
+                code('language'),
+                <>
+                  {code('vi')} (mặc định) hoặc {code('en')}; cùng một id có thể có nhiều ngôn ngữ
+                </>
+              ],
+              [
+                <>{code('title')} · bắt buộc</>,
+                'Tên bài. Với bản ghi nguyên gốc, các tên như name, ten, productName cũng được nhận'
+              ],
+              [code('content'), 'Nội dung là HTML hoặc văn bản; thẻ h1-h3 dùng để chia đoạn'],
+              [
+                <>
+                  {code('version')} hoặc {code('updatedAt')}
+                </>,
+                'Version là số tăng dần; không gửi thì lấy từ updatedAt (ms). Bản có version không lớn hơn bản đang lưu sẽ bị bỏ qua'
+              ],
+              [
+                <>
+                  {code('category')}, {code('metadata.tags')}
+                </>,
+                'Dùng cho luật lọc của chatbot'
+              ],
+              [code('visibility'), <>Chỉ bài {code('public')} được chatbot dùng</>],
+              [code('metadata.url'), 'Link bài gốc, chatbot có thể dẫn nguồn']
+            ]}
+          />
+        </Step>
+
+        <Step n={4} title='Code mẫu'>
+          <p className='text-muted-foreground'>
+            Secret đọc từ biến môi trường {code('GST_AI_SECRET')}; đừng ghi thẳng vào code.
+          </p>
+          <Tabs defaultValue='node'>
+            <TabsList>
+              <TabsTrigger value='node'>Node.js</TabsTrigger>
+              <TabsTrigger value='php'>PHP</TabsTrigger>
+              <TabsTrigger value='python'>Python</TabsTrigger>
+              <TabsTrigger value='curl'>curl</TabsTrigger>
+            </TabsList>
+            <TabsContent value='node'>
+              <CodeBlock label='gst-ai.mjs' code={nodeSample(info)} />
+            </TabsContent>
+            <TabsContent value='php'>
+              <CodeBlock label='gst-ai.php' code={phpSample(info)} />
+            </TabsContent>
+            <TabsContent value='python'>
+              <CodeBlock label='gst_ai.py' code={pythonSample(info)} />
+            </TabsContent>
+            <TabsContent value='curl'>
+              <CodeBlock label='test.sh' code={curlSample(info)} />
+            </TabsContent>
+          </Tabs>
+        </Step>
+
+        <Step n={5} title='Phản hồi và lỗi thường gặp'>
+          <KeyValueTable
+            head={['Mã', 'Ý nghĩa']}
+            rows={[
+              [
+                <StatusBadge key='202' label='202' tone='success' />,
+                <>
+                  Đã nhận. Body có {code('accepted')}, {code('ignored')} (version cũ hoặc nội dung
+                  không đổi), {code('failed')} và kết quả từng bài; bài được xử lý ngầm trong vài
+                  giây.
+                </>
+              ],
+              [
+                <StatusBadge key='400' label='400' tone='warning' />,
+                'Body sai: thiếu trường, sourceId không khớp X-Source-Id, quá số bài mỗi request.'
+              ],
+              [
+                <StatusBadge key='401' label='401' tone='danger' />,
+                'Chữ ký sai (thường do ký khác body gửi đi hoặc sai path), timestamp lệch giờ, hoặc nguồn không tồn tại hay đã tắt.'
+              ],
+              [
+                <StatusBadge key='413' label='413' tone='danger' />,
+                `Body quá ${s.integration.maxBodyMb} MB, hãy chia nhỏ batch.`
+              ]
+            ]}
+          />
+          <p className='text-muted-foreground'>
+            Theo dõi tiến độ ở{' '}
+            <Link href='/dashboard' className='text-foreground underline underline-offset-4'>
+              Tổng quan
+            </Link>{' '}
+            và{' '}
+            <Link href='/dashboard/jobs' className='text-foreground underline underline-offset-4'>
+              Job lỗi
+            </Link>
+            . Gửi lại cùng dữ liệu không tạo bản trùng.
+          </p>
+        </Step>
+      </div>
+    </Section>
+  );
+}
