@@ -58,7 +58,7 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent className='flex max-h-[90dvh] min-w-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-xl'>
         <DialogHeader className='flex-row items-center gap-3 border-b p-6 pb-4'>
-          <span className='bg-primary/10 text-primary grid size-10 shrink-0 place-items-center rounded-xl [&>svg]:size-5'>
+          <span className='bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl [&>svg]:size-5'>
             <Icons.globe />
           </span>
           <div className='grid gap-0.5 text-left'>

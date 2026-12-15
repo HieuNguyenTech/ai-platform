@@ -91,7 +91,7 @@ export function DirectChatPanel({ slug, settings }: { slug: string; settings?: C
           </div>
         )}
         <div className='min-w-0'>
-          <div className='truncate font-semibold'>{w?.title || settings?.name || 'Chat thử'}</div>
+          <div className='truncate font-medium'>{w?.title || settings?.name || 'Chat thử'}</div>
           <div className='truncate text-xs text-white/80'>{w?.subtitle || 'Chat thử trực tiếp'}</div>
         </div>
         <button
@@ -112,7 +112,7 @@ export function DirectChatPanel({ slug, settings }: { slug: string; settings?: C
         <p className='text-muted-foreground p-6 text-center text-sm'>Đang tải cấu hình chat…</p>
       ) : !ready ? (
         <div className='p-4'>
-          <div className='rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200'>
+          <div className='rounded-lg border border-warning/30 bg-warning-soft p-4 text-sm text-warning'>
             Chatbot chưa chat được: cần bật chat và nhập khóa Dify trong phần “Chat và nhúng” bên cạnh, rồi bấm Lưu.
           </div>
         </div>

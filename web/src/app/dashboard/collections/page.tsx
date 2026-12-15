@@ -29,7 +29,7 @@ const RULE_FIELDS: { key: keyof CollectionRules; label: string; placeholder: str
 /** Hiện nguồn được đọc. Luật cũ có thêm bộ lọc khác vẫn hiện ra, cho tới khi lưu lại chatbot. */
 function RulesSummary({ rules }: { rules: CollectionRules }) {
   const parts = RULE_FIELDS.filter((f) => rules[f.key]?.length);
-  if (!parts.length) return <span className='text-amber-600 dark:text-amber-400'>Tất cả nguồn</span>;
+  if (!parts.length) return <span className='text-warning'>Tất cả nguồn</span>;
   return (
     <div className='flex flex-wrap gap-1'>
       {parts.map((f) => (

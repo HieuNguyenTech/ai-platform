@@ -68,13 +68,13 @@ function CopyIcon({ copied }: { copied: boolean }) {
     <span className='relative inline-flex size-4 shrink-0'>
       <Icons.copy
         className={cn(
-          'absolute inset-0 size-4 transition-all duration-300 ease-out',
+          'absolute inset-0 size-4 transition-[transform,opacity] duration-200 ease-out',
           copied ? 'scale-50 -rotate-90 opacity-0' : 'scale-100 rotate-0 opacity-100'
         )}
       />
       <Icons.check
         className={cn(
-          'absolute inset-0 size-4 transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]',
+          'absolute inset-0 size-4 transition-[transform,opacity] duration-200 ease-out',
           copied ? 'scale-100 rotate-0 opacity-100' : 'scale-50 rotate-90 opacity-0'
         )}
       />
@@ -103,7 +103,7 @@ export function CopyButton({
       data-copied={copied || undefined}
       className={cn(
         'relative overflow-visible transition-colors duration-300',
-        copied && 'border-primary/50 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
+        copied && 'text-success hover:text-success'
       )}
       onClick={async (e) => {
         e.stopPropagation();
@@ -111,7 +111,6 @@ export function CopyButton({
         onCopied?.();
       }}
     >
-      {copied && <span aria-hidden className='border-primary/60 pointer-events-none absolute inset-0 animate-ping rounded-[inherit] border [animation-iteration-count:1]' />}
       <CopyIcon copied={copied} />
       {size === 'sm' && (
         <span key={copied ? 'done' : 'idle'} className='animate-in fade-in slide-in-from-bottom-1 duration-200'>

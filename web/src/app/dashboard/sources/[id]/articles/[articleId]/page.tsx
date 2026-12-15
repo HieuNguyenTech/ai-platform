@@ -103,7 +103,7 @@ function ArticleForm({ a, onSaved }: { a: ArticleDetail; onSaved: () => void }) 
           </div>
           {preview ? (
             <div
-              className='prose prose-sm dark:prose-invert bg-background max-h-[32rem] max-w-none overflow-auto rounded-md border p-4 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:font-semibold [&_h3]:font-medium [&_p]:my-2'
+              className='prose prose-sm dark:prose-invert bg-background max-h-[32rem] max-w-none overflow-auto rounded-md border p-4 [&_h1]:text-lg [&_h1]:font-medium [&_h2]:mt-4 [&_h2]:font-medium [&_h3]:font-medium [&_p]:my-2'
               // Chỉ quản trị viên xem nội dung do chính hệ thống của mình gửi lên.
               dangerouslySetInnerHTML={{ __html: content.replace(/<script[\s\S]*?<\/script>/gi, '') }}
             />
@@ -139,7 +139,7 @@ function ChunkCard({ articleId, c, onSaved }: { articleId: number; c: ArticleChu
   return (
     <div className='bg-background grid gap-3 rounded-lg border p-4'>
       <div className='flex flex-wrap items-center gap-2'>
-        <span className='bg-primary/10 text-primary rounded-md px-2 py-0.5 font-mono text-xs font-semibold'>#{c.index + 1}</span>
+        <span className='bg-muted text-muted-foreground rounded-md px-2 py-0.5 font-mono text-xs font-medium'>#{c.index + 1}</span>
         <span className='font-medium'>{c.heading ?? <span className='text-muted-foreground italic'>Không có tiêu đề đoạn</span>}</span>
         <span className='text-muted-foreground text-xs'>
           {formatNumber(c.chars)} ký tự · vector {c.embedding.dims} chiều · tạo {formatRelative(c.createdAt)}

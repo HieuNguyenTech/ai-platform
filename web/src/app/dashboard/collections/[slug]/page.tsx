@@ -33,7 +33,7 @@ function Readiness({ steps, onGo }: { steps: Step[]; onGo: (tab: string) => void
     <div className='bg-card rounded-xl border'>
       <div className='flex items-center justify-between gap-3 border-b px-5 py-3'>
         <div>
-          <h3 className='text-sm font-semibold'>Mức sẵn sàng</h3>
+          <h3 className='text-sm font-medium'>Mức sẵn sàng</h3>
           <p className='text-muted-foreground text-xs'>
             {done === steps.length ? 'Chatbot đã sẵn sàng hoạt động.' : `Hoàn thành ${done}/${steps.length} bước để chatbot trả lời được.`}
           </p>
@@ -46,7 +46,7 @@ function Readiness({ steps, onGo }: { steps: Step[]; onGo: (tab: string) => void
             <span
               className={cn(
                 'flex size-6 shrink-0 items-center justify-center rounded-full',
-                s.ok ? 'bg-emerald-500 text-white' : 'bg-muted text-muted-foreground'
+                s.ok ? 'bg-success text-background' : 'bg-muted text-muted-foreground'
               )}
             >
               {s.ok ? <Icons.check className='size-3.5' /> : <Icons.warning className='size-3.5' />}

@@ -37,19 +37,19 @@ function GettingStarted({ steps }: { steps: { title: string; description: string
             key={s.title}
             className={cn(
               'flex flex-col gap-3 rounded-lg border p-4',
-              i === next ? 'border-primary/50 bg-primary/5' : 'bg-background'
+              i === next ? 'border-foreground/30 bg-muted/40' : 'bg-background'
             )}
           >
             <div className='flex items-center gap-2'>
               <span
                 className={cn(
-                  'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-                  s.done ? 'bg-emerald-500 text-white' : i === next ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+                  'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium',
+                  s.done ? 'bg-success text-background' : i === next ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
                 )}
               >
                 {s.done ? <Icons.check className='size-3.5' /> : i + 1}
               </span>
-              <span className={cn('font-medium', s.done && 'text-muted-foreground line-through')}>{s.title}</span>
+              <span className={cn('font-medium', s.done && 'text-muted-foreground')}>{s.title}</span>
             </div>
             <p className='text-muted-foreground flex-1 text-sm'>{s.description}</p>
             {!s.done && (
@@ -61,6 +61,39 @@ function GettingStarted({ steps }: { steps: { title: string; description: string
           </li>
         ))}
       </ol>
+    </Section>
+  );
+}
+
+function PipelineCard({ indexed, pending, failed, total, loading }: { indexed: number; pending: number; failed: number; total: number; loading?: boolean }) {
+  const pct = (n: number) => (total ? (n / total) * 100 : 0);
+  const legend = [
+    { label: 'Đã xử lý', n: indexed, dot: 'bg-primary' },
+    { label: 'Đang chờ', n: pending, dot: 'bg-muted-foreground/40' },
+    { label: 'Lỗi', n: failed, dot: 'bg-destructive' }
+  ];
+  return (
+    <Section title='Bài viết' description='Tiến độ chia đoạn và tạo embedding'>
+      <div className='flex flex-col gap-4'>
+        <p className='text-4xl font-medium tabular-nums'>
+          {loading ? '—' : formatNumber(indexed)}
+          <span className='text-muted-foreground ms-2 text-base'>/ {loading ? '—' : formatNumber(total)} bài</span>
+        </p>
+        <div className='bg-muted flex h-2 overflow-hidden rounded-full'>
+          <div className='bg-primary' style={{ width: `${pct(indexed)}%` }} />
+          <div className='bg-muted-foreground/40' style={{ width: `${pct(pending)}%` }} />
+          <div className='bg-destructive' style={{ width: `${pct(failed)}%` }} />
+        </div>
+        <ul className='text-muted-foreground flex flex-wrap gap-x-6 gap-y-1 text-sm'>
+          {legend.map((l) => (
+            <li key={l.label} className='flex items-center gap-2'>
+              <span className={cn('size-1.5 rounded-full', l.dot)} />
+              {l.label}
+              <span className='text-foreground tabular-nums'>{formatNumber(l.n)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </Section>
   );
 }
@@ -143,44 +176,32 @@ function PlatformOverview() {
       {sources.data && collections.data && d && <GettingStarted steps={steps} />}
 
       {status.error && <p className='text-destructive text-sm'>{status.error.message}</p>}
-      <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
-        <StatCard icon={Icons.post} label='Bài viết đã xử lý' value={formatNumber(sum(d?.articles, 'indexed'))} hint={`trên tổng ${formatNumber(sum(d?.articles))} bài`} loading={loading} />
-        <StatCard icon={Icons.clock} tone='info' label='Đang chờ xử lý' value={formatNumber(sum(d?.jobs, 'pending', 'processing'))} hint='job trong hàng đợi' loading={loading} />
-        <StatCard
-          icon={Icons.warning}
-          tone={sum(d?.articles, 'failed') ? 'danger' : 'success'}
-          label='Bài lỗi'
-          value={formatNumber(sum(d?.articles, 'failed'))}
-          hint={sum(d?.articles, 'failed') ? 'xem trang Job lỗi' : 'không có lỗi'}
-          loading={loading}
-        />
-        <StatCard icon={Icons.robot} tone='success' label='Chatbot đang bật' value={`${collections.data?.filter((c) => c.chatEnabled).length ?? 0}/${collections.data?.length ?? 0}`} hint='chatbot có chat' loading={collections.isLoading} />
-      </div>
 
-      <div className='grid gap-4 sm:grid-cols-3'>
-        <StatCard icon={Icons.post} label='Cơ sở dữ liệu' value={formatBytes(server.data?.dbBytes)} hint='dung lượng DB thực tế' loading={server.isLoading} />
+      <PipelineCard
+        loading={loading}
+        indexed={sum(d?.articles, 'indexed')}
+        pending={sum(d?.articles, 'pending', 'processing')}
+        failed={sum(d?.articles, 'failed')}
+        total={sum(d?.articles)}
+      />
+
+      <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
+        <StatCard label='Job trong hàng đợi' value={formatNumber(sum(d?.jobs, 'pending', 'processing'))} hint={server.data?.queue.pending ? `Job cũ nhất chờ ${Math.round(server.data.queue.oldestSec / 60)} phút` : 'Không có job chờ'} tone={server.data && server.data.queue.oldestSec > 600 ? 'danger' : 'neutral'} loading={loading} />
+        <StatCard label='Chatbot đang bật' value={`${collections.data?.filter((c) => c.chatEnabled).length ?? 0}/${collections.data?.length ?? 0}`} hint='Chatbot có bật chat' loading={collections.isLoading} />
+        <StatCard label='Cơ sở dữ liệu' value={formatBytes(server.data?.dbBytes)} hint='Dung lượng thực tế' loading={server.isLoading} />
         <StatCard
-          icon={Icons.post}
-          tone={server.data && server.data.disk.freeBytes / server.data.disk.totalBytes < 0.1 ? 'danger' : 'success'}
           label='Ổ đĩa server'
+          tone={server.data && server.data.disk.freeBytes / server.data.disk.totalBytes < 0.1 ? 'danger' : 'neutral'}
           value={server.data ? `${formatBytes(server.data.disk.totalBytes - server.data.disk.freeBytes)} / ${formatBytes(server.data.disk.totalBytes)}` : '—'}
-          hint={server.data ? `còn trống ${formatBytes(server.data.disk.freeBytes)}` : undefined}
-          loading={server.isLoading}
-        />
-        <StatCard
-          icon={Icons.clock}
-          tone={server.data && server.data.queue.oldestSec > 600 ? 'danger' : 'neutral'}
-          label='Hàng đợi xử lý'
-          value={formatNumber(server.data?.queue.pending)}
-          hint={server.data?.queue.pending ? `job cũ nhất chờ ${Math.round(server.data.queue.oldestSec / 60)} phút` : 'không có job chờ'}
+          hint={server.data ? `Còn trống ${formatBytes(server.data.disk.freeBytes)}` : undefined}
           loading={server.isLoading}
         />
       </div>
 
       {server.data && server.data.queue.pending > 0 && server.data.queue.oldestSec > 600 && (
-        <p className='text-destructive text-sm'>
-          Hàng đợi xử lý đang tồn {server.data.queue.pending} job, job cũ nhất chờ {Math.round(server.data.queue.oldestSec / 60)} phút. Kiểm tra dịch vụ embedding.
-        </p>
+        <div className='bg-destructive-soft text-destructive rounded-lg px-4 py-3 text-sm'>
+          Hàng đợi đang tồn {server.data.queue.pending} job, job cũ nhất chờ {Math.round(server.data.queue.oldestSec / 60)} phút. Kiểm tra dịch vụ embedding.
+        </div>
       )}
 
       <Section title='Dữ liệu theo nguồn' description='Số bài của từng nguồn theo trạng thái xử lý.'>

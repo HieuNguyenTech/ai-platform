@@ -57,7 +57,7 @@ function FileIcon({ name }: { name: string }) {
   const e = ext(name);
   const Icon = e === 'pdf' ? Icons.fileTypePdf : e === 'docx' ? Icons.fileTypeDoc : Icons.post;
   return (
-    <span className='bg-primary/10 text-primary grid size-9 shrink-0 place-items-center rounded-lg [&>svg]:size-4'>
+    <span className='bg-muted text-muted-foreground grid size-9 shrink-0 place-items-center rounded-lg [&>svg]:size-4'>
       <Icon />
     </span>
   );
@@ -156,7 +156,7 @@ export function ImportDialog({ sourceId, open, onClose }: { sourceId: string; op
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent className='flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-2xl'>
         <DialogHeader className='flex-row items-center gap-3 border-b p-6 pb-4'>
-          <span className='bg-primary/10 text-primary grid size-10 shrink-0 place-items-center rounded-xl [&>svg]:size-5'>
+          <span className='bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl [&>svg]:size-5'>
             <Icons.upload />
           </span>
           <div className='grid gap-0.5 text-left'>
@@ -206,7 +206,7 @@ export function ImportDialog({ sourceId, open, onClose }: { sourceId: string; op
                     dragging ? 'border-primary bg-primary/5' : 'hover:border-primary/50 hover:bg-muted/40'
                   )}
                 >
-                  <span className='bg-primary/10 text-primary grid size-11 place-items-center rounded-full [&>svg]:size-5'>
+                  <span className='bg-muted text-muted-foreground grid size-11 place-items-center rounded-full [&>svg]:size-5'>
                     <Icons.upload />
                   </span>
                   <span className='text-sm font-medium'>Kéo thả file vào đây hoặc bấm để chọn</span>
@@ -290,7 +290,7 @@ export function ImportDialog({ sourceId, open, onClose }: { sourceId: string; op
 
             <section className='grid gap-3'>
               <div>
-                <h3 className='text-sm font-semibold'>Thông tin chung</h3>
+                <h3 className='text-sm font-medium'>Thông tin chung</h3>
                 <p className='text-muted-foreground text-xs'>Áp dụng cho mọi tài liệu của lần nhập này.</p>
               </div>
               <div className='grid gap-4 sm:grid-cols-3'>

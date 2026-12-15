@@ -1,6 +1,10 @@
 /* ==========================================================================
    THEME — shadcn/ui "dashboard" (nền trung tính + một màu chủ đạo)
    --------------------------------------------------------------------------
+   NGUỒN DUY NHẤT của màu và trạng thái. Component không dùng màu cứng
+   (emerald-500, amber-600...): dùng token primary, success, warning, info,
+   destructive, muted, hoặc <StatusBadge>/<StatCard>.
+
    MUỐN ĐỔI MÀU: chỉ sửa --brand (và --brand-foreground nếu màu quá sáng).
    Mọi nút, link, tab đang chọn, viền focus, menu đang chọn, biểu đồ... tự đổi theo.
 
@@ -30,7 +34,7 @@
   --secondary-foreground: oklch(0.21 0.006 285.885);
   --muted: oklch(0.967 0.001 286.375);
   --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: color-mix(in oklch, var(--brand) 8%, oklch(0.985 0 0));
+  --accent: oklch(0.967 0.001 286.375);
   --accent-foreground: oklch(0.21 0.006 285.885);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.985 0 0);
@@ -39,11 +43,20 @@
 
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.141 0.005 285.823);
-  --sidebar-accent: color-mix(in oklch, var(--brand) 10%, oklch(0.97 0 0));
+  --sidebar-accent: oklch(0.955 0.002 286.375);
   --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
   --sidebar-border: oklch(0.92 0.004 286.32);
 
   --header-height: calc(var(--spacing, 0.25rem) * 14);
+
+  /* Trạng thái: dùng chung cho badge, số liệu tăng/giảm, cảnh báo. */
+  --success: oklch(0.52 0.13 155);
+  --success-soft: oklch(0.52 0.13 155 / 10%);
+  --warning: oklch(0.55 0.13 70);
+  --warning-soft: oklch(0.7 0.15 75 / 14%);
+  --info: oklch(0.5 0.12 240);
+  --info-soft: oklch(0.5 0.12 240 / 10%);
+  --destructive-soft: oklch(0.577 0.245 27.325 / 10%);
   color-scheme: light;
 }
 
@@ -60,7 +73,7 @@
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.274 0.006 286.033);
   --muted-foreground: oklch(0.705 0.015 286.067);
-  --accent: color-mix(in oklch, var(--brand) 18%, oklch(0.21 0.006 285.885));
+  --accent: oklch(0.25 0.006 285.885);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.985 0 0);
@@ -69,9 +82,17 @@
 
   --sidebar: oklch(0.18 0.006 285.885);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-accent: color-mix(in oklch, var(--brand) 20%, oklch(0.21 0.006 285.885));
+  --sidebar-accent: oklch(0.25 0.006 285.885);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
+
+  --success: oklch(0.75 0.14 155);
+  --success-soft: oklch(0.75 0.14 155 / 14%);
+  --warning: oklch(0.8 0.13 80);
+  --warning-soft: oklch(0.8 0.13 80 / 14%);
+  --info: oklch(0.76 0.1 240);
+  --info-soft: oklch(0.76 0.1 240 / 14%);
+  --destructive-soft: oklch(0.704 0.191 22.216 / 14%);
   color-scheme: dark;
 }
 
@@ -111,6 +132,13 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-destructive-soft: var(--destructive-soft);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);

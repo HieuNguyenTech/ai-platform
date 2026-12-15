@@ -30,11 +30,11 @@ export function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size='lg' render={<Link href='/dashboard' />}>
-              <div className='bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-lg'>
-                <Icons.sparkles className='size-4' />
+              <div className='bg-foreground text-background flex size-8 items-center justify-center rounded-lg text-sm font-medium'>
+                G
               </div>
               <div className='grid leading-tight'>
-                <span className='font-semibold'>GST AI Platform</span>
+                <span className='font-medium'>GST AI Platform</span>
                 <span className='text-muted-foreground text-xs'>Quản trị</span>
               </div>
             </SidebarMenuButton>
