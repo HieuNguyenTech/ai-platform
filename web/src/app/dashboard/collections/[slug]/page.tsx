@@ -1,21 +1,27 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import Link from 'next/link';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { use, useState } from 'react';
 import { toast } from 'sonner';
-import { BotAvatar, CHAT_TABS, ChatSettingsForm, DEFAULT_COLOR } from '@/components/admin/chat-settings-form';
+import {
+  BotAvatar,
+  CHAT_TABS,
+  ChatSettingsForm,
+  DEFAULT_COLOR
+} from '@/components/admin/chat-settings-form';
 import { CollectionForm } from '@/components/admin/collection-form';
-import { useConfirm } from '@/components/admin/confirm';
+import { useCollectionActions } from '@/components/admin/collection-actions';
 import { MemoryPanel } from '@/components/admin/memory-panel';
 import { DirectChatPanel } from '@/components/admin/direct-chat';
 import { PageHeader } from '@/components/admin/page-header';
-import { SecretDialog } from '@/components/admin/secret-dialog';
+import { RowActions } from '@/components/admin/row-actions';
 import { StatCard } from '@/components/admin/stat-card';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type ChatSettings, type Collection } from '@/lib/api';
@@ -26,47 +32,65 @@ const CHAT_TAB_VALUES: string[] = CHAT_TABS.map((t) => t.value);
 
 type Step = { ok: boolean; title: string; hint: string; tab: string; optional?: boolean };
 
-/** Danh sách việc cần làm để chatbot chạy được, bấm để nhảy tới đúng tab. */
+/** Việc cần làm để chatbot chạy được, bấm để nhảy tới đúng tab. Bước bắt buộc đầu tiên chưa xong được nhấn mạnh. */
 function Readiness({ steps, onGo }: { steps: Step[]; onGo: (tab: string) => void }) {
   const done = steps.filter((s) => s.ok).length;
+  const next = steps.findIndex((s) => !s.ok && !s.optional);
   return (
-    <div className='bg-card rounded-xl border'>
-      <div className='flex items-center justify-between gap-3 border-b px-5 py-3'>
-        <div>
+    <Card className='gap-0 py-0'>
+      <div className='grid gap-3 border-b px-5 py-4'>
+        <div className='flex items-baseline justify-between gap-3'>
           <h3 className='text-sm font-medium'>Mức sẵn sàng</h3>
-          <p className='text-muted-foreground text-xs'>
-            {done === steps.length ? 'Chatbot đã sẵn sàng hoạt động.' : `Hoàn thành ${done}/${steps.length} bước để chatbot trả lời được.`}
-          </p>
+          <span className='text-muted-foreground text-xs tabular-nums'>
+            {done}/{steps.length} bước
+          </span>
         </div>
-        <StatusBadge label={`${done}/${steps.length}`} tone={done === steps.length ? 'success' : 'warning'} />
+        <Progress value={(done / steps.length) * 100} />
+        <p className='text-muted-foreground text-xs'>
+          {done === steps.length
+            ? 'Chatbot đã sẵn sàng hoạt động'
+            : 'Hoàn thành các bước bắt buộc để chatbot trả lời được'}
+        </p>
       </div>
       <ul className='divide-y'>
-        {steps.map((s) => (
+        {steps.map((s, i) => (
           <li key={s.title} className='flex items-center gap-3 px-5 py-3'>
             <span
               className={cn(
-                'flex size-6 shrink-0 items-center justify-center rounded-full',
-                s.ok ? 'bg-success text-background' : 'bg-muted text-muted-foreground'
+                'flex size-5 shrink-0 items-center justify-center rounded-full border',
+                s.ok
+                  ? 'border-transparent bg-success text-background'
+                  : i === next
+                    ? 'border-foreground'
+                    : 'border-border'
               )}
             >
-              {s.ok ? <Icons.check className='size-3.5' /> : <Icons.warning className='size-3.5' />}
+              {s.ok && <Icons.check className='size-3' />}
             </span>
             <span className='grid min-w-0 flex-1'>
-              <span className={cn('text-sm font-medium', s.ok && 'text-muted-foreground')}>
+              <span className={cn('text-sm', s.ok ? 'text-muted-foreground' : 'font-medium')}>
                 {s.title}
-                {s.optional && <span className='text-muted-foreground ml-1.5 text-xs font-normal'>(khuyến nghị)</span>}
+                {s.optional && (
+                  <span className='text-muted-foreground ml-1.5 text-xs font-normal'>
+                    Khuyến nghị
+                  </span>
+                )}
               </span>
               <span className='text-muted-foreground truncate text-xs'>{s.hint}</span>
             </span>
             {!s.ok && (
-              <Button size='sm' variant='outline' onClick={() => onGo(s.tab)}>
+              <Button
+                size='sm'
+                variant={i === next ? 'default' : 'outline'}
+                onClick={() => onGo(s.tab)}
+              >
                 Thiết lập
               </Button>
             )}
           </li>
         ))}
       </ul>
-    </div>
+    </Card>
   );
 }
 
@@ -78,44 +102,63 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
   const { slug } = use(params);
   const router = useRouter();
   const qc = useQueryClient();
-  const confirm = useConfirm();
   const [tab, setTab] = useState('overview');
-  const [secret, setSecret] = useState<string | null>(null);
 
-  const bot = useQuery({ queryKey: ['collection', slug], queryFn: () => api<Collection>(`collections/${encodeURIComponent(slug)}`) });
-  const chat = useQuery({ queryKey: ['chat-settings', slug], queryFn: () => api<ChatSettings>(`collections/${encodeURIComponent(slug)}/chat`) });
+  const bot = useQuery({
+    queryKey: ['collection', slug],
+    queryFn: () => api<Collection>(`collections/${encodeURIComponent(slug)}`)
+  });
+  const chat = useQuery({
+    queryKey: ['chat-settings', slug],
+    queryFn: () => api<ChatSettings>(`collections/${encodeURIComponent(slug)}/chat`)
+  });
   const c = bot.data;
   const s = chat.data;
 
-  const rotate = useMutation({
-    mutationFn: () => api<{ apiKey: string }>(`collections/${encodeURIComponent(slug)}/rotate-key`, { method: 'POST' }),
-    onSuccess: (r) => setSecret(r.apiKey),
-    onError: (e) => toast.error(e.message)
-  });
-  const remove = useMutation({
-    mutationFn: () => api(`collections/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      toast.success('Đã xóa chatbot');
-      qc.invalidateQueries({ queryKey: ['collections'] });
-      router.push('/dashboard/collections');
-    },
-    onError: (e) => toast.error(e.message)
+  const { actions, dialog } = useCollectionActions({
+    onRemoved: () => router.push('/dashboard/collections')
   });
 
   if (bot.error) return <p className='text-destructive text-sm'>{bot.error.message}</p>;
 
   const steps: Step[] = [
-    { ok: (c?.matchingArticles ?? 0) > 0, title: 'Có dữ liệu để đọc', hint: `${formatNumber(c?.matchingArticles ?? 0)} bài đang khớp các nguồn đã chọn`, tab: 'data' },
-    { ok: !!s?.hasDifyKey, title: 'Kết nối app Dify', hint: 'Nhập khóa API của app Dify', tab: 'connect' },
-    { ok: !!s?.chatEnabled, title: 'Bật chat', hint: 'Bật chat sau khi đã nhập khóa Dify', tab: 'connect' },
-    { ok: !!s?.systemPrompt, title: 'Soạn prompt hệ thống', hint: 'Danh tính và cách trả lời của chatbot', tab: 'connect', optional: true },
-    { ok: !!s?.allowedOrigins.length, title: 'Khai báo website được nhúng', hint: 'Chỉ cần khi nhúng widget lên website', tab: 'connect', optional: true }
+    {
+      ok: (c?.matchingArticles ?? 0) > 0,
+      title: 'Có dữ liệu để đọc',
+      hint: `${formatNumber(c?.matchingArticles ?? 0)} bài đang khớp các nguồn đã chọn`,
+      tab: 'data'
+    },
+    {
+      ok: !!s?.hasDifyKey,
+      title: 'Kết nối app Dify',
+      hint: 'Nhập khóa API của app Dify',
+      tab: 'connect'
+    },
+    {
+      ok: !!s?.chatEnabled,
+      title: 'Bật chat',
+      hint: 'Bật chat sau khi đã nhập khóa Dify',
+      tab: 'connect'
+    },
+    {
+      ok: !!s?.systemPrompt,
+      title: 'Soạn prompt hệ thống',
+      hint: 'Danh tính và cách trả lời của chatbot',
+      tab: 'connect',
+      optional: true
+    },
+    {
+      ok: !!s?.allowedOrigins.length,
+      title: 'Khai báo website được nhúng',
+      hint: 'Chỉ cần khi nhúng widget lên website',
+      tab: 'connect',
+      optional: true
+    }
   ];
 
   return (
     <>
       <PageHeader
-        icon={Icons.robot}
         title={
           c ? (
             <span className='flex flex-wrap items-center gap-2'>
@@ -127,74 +170,18 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
           )
         }
         description={c && <span className='font-mono'>{c.slug}</span>}
-        actions={
-          <>
-            <Button variant='outline' nativeButton={false} render={<Link href='/dashboard/collections' />}>
-              <Icons.chevronLeft />
-              Danh sách
-            </Button>
-            {c && (
-              <>
-                <Button
-                  variant='outline'
-                  onClick={async () => {
-                    if (
-                      await confirm({
-                        title: `Cấp khóa mới cho “${c.name}”?`,
-                        description: 'Khóa cũ (Dify External Knowledge, API chat phía server) mất hiệu lực ngay.',
-                        confirmLabel: 'Cấp khóa mới',
-                        destructive: true
-                      })
-                    )
-                      rotate.mutate();
-                  }}
-                >
-                  <Icons.key />
-                  Khóa Knowledge mới
-                </Button>
-                <Button
-                  variant='outline'
-                  className='text-destructive'
-                  onClick={async () => {
-                    if (
-                      await confirm({
-                        title: `Xóa chatbot “${c.name}”?`,
-                        description: 'Dify, widget và các hệ thống đang dùng khóa của chatbot này sẽ ngừng hoạt động. Dữ liệu bài viết không bị xóa.',
-                        confirmLabel: 'Xóa',
-                        destructive: true
-                      })
-                    )
-                      remove.mutate();
-                  }}
-                >
-                  <Icons.trash />
-                  Xóa
-                </Button>
-              </>
-            )}
-          </>
-        }
+        actions={c && <RowActions actions={actions(c)} />}
       />
 
       <div className='grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]'>
         <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className='min-w-0 gap-5'>
           <div className='-mx-1 overflow-x-auto px-1'>
             <TabsList variant='line' className='w-max border-b'>
-              <TabsTrigger value='overview'>
-                <Icons.dashboard />
-                Tổng quan
-              </TabsTrigger>
-              <TabsTrigger value='data'>
-                <Icons.post />
-                Dữ liệu
-              </TabsTrigger>
-              <TabsTrigger value='memory'>
-                <Icons.brain />
-                Bộ nhớ
-              </TabsTrigger>
+              <TabsTrigger value='overview'>Tổng quan</TabsTrigger>
+              <TabsTrigger value='data'>Dữ liệu</TabsTrigger>
+              <TabsTrigger value='memory'>Bộ nhớ</TabsTrigger>
               {CHAT_TABS.map((t) => (
                 <TabsTrigger key={t.value} value={t.value}>
-                  <t.icon />
                   {t.label}
                 </TabsTrigger>
               ))}
@@ -202,55 +189,85 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
           </div>
 
           <TabsContent value='overview' className='grid gap-5'>
+            {c && s ? (
+              <Readiness steps={steps} onGo={setTab} />
+            ) : (
+              <Skeleton className='h-56 w-full rounded-xl' />
+            )}
             <div className='grid gap-4 sm:grid-cols-2'>
-              <StatCard icon={Icons.post} label='Số bài đang đọc' value={formatNumber(c?.matchingArticles)} loading={bot.isLoading} />
               <StatCard
-                icon={Icons.post}
+                label='Số bài đang đọc'
+                value={formatNumber(c?.matchingArticles)}
+                hint='Khớp các nguồn đã chọn'
+                loading={bot.isLoading}
+              />
+              <StatCard
                 label='Dung lượng'
                 value={formatBytes(s?.usedBytes)}
-                hint={s?.limits.storageBytes ? `giới hạn ${formatBytes(s.limits.storageBytes)}` : 'không giới hạn'}
+                hint={
+                  s?.limits.storageBytes
+                    ? `Giới hạn ${formatBytes(s.limits.storageBytes)}`
+                    : 'Không giới hạn'
+                }
                 loading={chat.isLoading}
               />
               <StatCard
-                icon={Icons.messages}
                 tone={s?.chatEnabled ? 'success' : 'neutral'}
                 label='Chat'
                 value={s ? (s.chatEnabled ? 'Đang bật' : 'Đang tắt') : '—'}
-                hint={s?.hasDifyKey ? 'đã có khóa Dify' : 'chưa có khóa Dify'}
+                hint={s?.hasDifyKey ? 'Đã có khóa Dify' : 'Chưa có khóa Dify'}
                 loading={chat.isLoading}
               />
-              <StatCard icon={Icons.clock} label='Cập nhật' value={c ? formatRelative(c.updatedAt) : '—'} loading={bot.isLoading} />
+              <StatCard
+                label='Cập nhật'
+                value={c ? formatRelative(c.updatedAt) : '—'}
+                loading={bot.isLoading}
+              />
             </div>
-            {c && s ? <Readiness steps={steps} onGo={setTab} /> : <Skeleton className='h-56 w-full rounded-xl' />}
             {s && (
-              <div className='bg-card flex items-center gap-3 rounded-xl border p-4'>
-                <BotAvatar src={s.widget.avatarUrl} color={s.widget.color ?? DEFAULT_COLOR} className='size-10 rounded-xl after:rounded-xl' />
+              <Card className='flex-row items-center gap-3 p-4'>
+                <BotAvatar
+                  src={s.widget.avatarUrl}
+                  color={s.widget.color ?? DEFAULT_COLOR}
+                  className='size-10 rounded-xl after:rounded-xl'
+                />
                 <div className='grid min-w-0'>
                   <span className='truncate text-sm font-medium'>{s.widget.title || s.name}</span>
-                  <span className='text-muted-foreground truncate text-xs'>{s.widget.greeting || 'Chưa đặt lời chào'}</span>
+                  <span className='text-muted-foreground truncate text-xs'>
+                    {s.widget.greeting || 'Chưa đặt lời chào'}
+                  </span>
                 </div>
-                <Button size='sm' variant='outline' className='ml-auto' onClick={() => setTab('look')}>
+                <Button
+                  size='sm'
+                  variant='outline'
+                  className='ml-auto'
+                  onClick={() => setTab('look')}
+                >
                   Sửa giao diện
                 </Button>
-              </div>
+              </Card>
             )}
           </TabsContent>
 
-          <TabsContent value='data' className='bg-card rounded-xl border p-5'>
-            {c ? (
-              <CollectionForm
-                key={`${c.slug}-${c.updatedAt}`}
-                current={c}
-                onSaved={(r) => {
-                  toast.success(`Đã lưu. Chatbot đang đọc ${formatNumber(r.matchingArticles)} bài.`);
-                  qc.invalidateQueries({ queryKey: ['collection', slug] });
-                  qc.invalidateQueries({ queryKey: ['collections'] });
-                  qc.invalidateQueries({ queryKey: ['chat-settings', slug] });
-                }}
-              />
-            ) : (
-              <Skeleton className='h-48 w-full' />
-            )}
+          <TabsContent value='data'>
+            <Card className='p-5'>
+              {c ? (
+                <CollectionForm
+                  key={`${c.slug}-${c.updatedAt}`}
+                  current={c}
+                  onSaved={(r) => {
+                    toast.success(
+                      `Đã lưu, chatbot đang đọc ${formatNumber(r.matchingArticles)} bài`
+                    );
+                    qc.invalidateQueries({ queryKey: ['collection', slug] });
+                    qc.invalidateQueries({ queryKey: ['collections'] });
+                    qc.invalidateQueries({ queryKey: ['chat-settings', slug] });
+                  }}
+                />
+              ) : (
+                <Skeleton className='h-48 w-full' />
+              )}
+            </Card>
           </TabsContent>
 
           <TabsContent value='memory'>
@@ -271,21 +288,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
         </div>
       </div>
 
-      <SecretDialog
-        title='Khóa Knowledge của chatbot'
-        description='Dùng cho Dify (External Knowledge API) và cho máy chủ gọi API chat.'
-        value={secret}
-        onClose={() => setSecret(null)}
-        extra={
-          <div className='bg-muted/50 grid gap-1 rounded-lg p-3 text-sm'>
-            <span className='font-medium'>Khai báo trong Dify → Knowledge → External Knowledge API</span>
-            <span className='text-muted-foreground'>
-              Endpoint: <code className='font-mono text-xs'>http://gst-ai-app:3100/api/v1/kb/{slug}</code>
-            </span>
-            <span className='text-muted-foreground'>API Key: khóa ở trên</span>
-          </div>
-        }
-      />
+      {dialog}
     </>
   );
 }
