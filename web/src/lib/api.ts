@@ -308,7 +308,8 @@ export type MemorySetting = { slug: string; name: string; memoryEnabled: boolean
 export type MemoryFieldDef = { key: string; label: string; description: string };
 export type MemoryDoc = { slug: string; userRef: string; data: Record<string, string>; hasPrev: boolean; updatedAt: string };
 
-export type Tenant = { id: string; slug: string; name: string; active: boolean; createdAt: string; users: number; collections: number; sources: number };
+export type TenantKind = 'company' | 'individual';
+export type Tenant = { id: string; name: string; kind: TenantKind; taxCode: string | null; address: string | null; phone: string | null; email: string | null; website: string | null; contactName: string | null; note: string | null; active: boolean; createdAt: string; users: number; collections: number; sources: number };
 export type TenantResources = {
   collections: { slug: string; name: string; tenantId: string | null }[];
   sources: { sourceId: string; name: string; tenantId: string | null }[];

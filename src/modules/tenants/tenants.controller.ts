@@ -29,12 +29,12 @@ export class TenantsController {
   }
 
   @Post()
-  create(@Body() body: { slug?: unknown; name?: unknown; admin?: { username?: unknown; name?: unknown; password?: unknown } }) {
+  create(@Body() body: Record<string, unknown> & { admin?: { username?: unknown; name?: unknown; password?: unknown } }) {
     return this.tenants.create(body ?? {});
   }
 
   @Put(':id')
-  update(@Param('id') id: string, @Body() body: { name?: unknown; active?: unknown }) {
+  update(@Param('id') id: string, @Body() body: Record<string, unknown>) {
     return this.tenants.update(id, body ?? {});
   }
 

@@ -7,9 +7,40 @@ import { InjectPool } from '../../db/db.module';
 import { clearSessionCache } from '../auth/sessions';
 import { UsersService } from '../auth/users.service';
 
-const SLUG_RE = /^[a-z0-9][a-z0-9_-]{1,49}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isStr = (v: unknown): v is string => typeof v === 'string';
+
+/** Thông tin công ty (đều tùy chọn): trường -> [cột, độ dài tối đa]. */
+const PROFILE: Record<string, [string, number]> = {
+  taxCode: ['tax_code', 20],
+  address: ['address', 255],
+  phone: ['phone', 30],
+  email: ['email', 120],
+  website: ['website', 200],
+  contactName: ['contact_name', 120],
+  note: ['note', 2000],
+};
+
+const kindOf = (v: unknown) => {
+  if (v === undefined) return null;
+  if (v !== 'company' && v !== 'individual') throw new BadRequestException("kind phải là 'company' hoặc 'individual'");
+  return v;
+};
+
+/** Trả về { cột: giá trị | null } cho các trường có trong body; chuỗi rỗng = xóa (null). */
+function profile(body: Record<string, unknown>): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  for (const [k, [col, max]] of Object.entries(PROFILE)) {
+    const v = body[k];
+    if (v === undefined) continue;
+    if (v !== null && !isStr(v)) throw new BadRequestException(`${k} phải là chuỗi`);
+    const t = (v ?? '').trim();
+    if (t.length > max) throw new BadRequestException(`${k}: tối đa ${max} ký tự`);
+    if (k === 'email' && t && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) throw new BadRequestException('email không hợp lệ');
+    out[col] = t || null;
+  }
+  return out;
+}
 
 /** Quản lý doanh nghiệp (tenant). Chỉ tài khoản nền tảng (không thuộc tenant nào) được gọi: xem tenant-access.ts. */
 @Injectable()
@@ -21,10 +52,11 @@ export class TenantsService {
 
   async list(q: Record<string, unknown>) {
     const p = parseList(q, { name: 't.name', createdAt: 't.created_at' }, 'name.asc', 't.id');
-    const where = `($1::text IS NULL OR t.name ILIKE $1 OR t.slug ILIKE $1)`;
+    const where = `($1::text IS NULL OR t.name ILIKE $1 OR t.tax_code ILIKE $1 OR t.contact_name ILIKE $1)`;
     const [rows, total] = await Promise.all([
       this.pool.query(
-        `SELECT t.id, t.slug, t.name, t.active, t.created_at AS "createdAt",
+        `SELECT t.id, t.name, t.kind, t.active, t.created_at AS "createdAt",
+                t.tax_code AS "taxCode", t.address, t.phone, t.email, t.website, t.contact_name AS "contactName", t.note,
                 (SELECT count(*)::int FROM users u WHERE u.tenant_id = t.id) AS users,
                 (SELECT count(*)::int FROM collections c WHERE c.tenant_id = t.id) AS collections,
                 (SELECT count(*)::int FROM sources s WHERE s.tenant_id = t.id) AS sources
@@ -40,35 +72,44 @@ export class TenantsService {
    * Tạo công ty. Nếu có `admin` ({ username, name?, password }) thì tạo luôn tài khoản admin đầu tiên của công ty đó;
    * tạo tài khoản lỗi (trùng tên, mật khẩu yếu...) thì hủy cả công ty vừa tạo để có thể thử lại.
    */
-  async create(body: { slug?: unknown; name?: unknown; admin?: { username?: unknown; name?: unknown; password?: unknown } }) {
-    const slug = isStr(body.slug) ? body.slug.trim().toLowerCase() : '';
+  async create(body: Record<string, unknown> & { admin?: { username?: unknown; name?: unknown; password?: unknown } }) {
     const name = isStr(body.name) ? body.name.trim() : '';
-    if (!SLUG_RE.test(slug)) throw new BadRequestException('slug: chữ thường, số, - hoặc _, 2–50 ký tự');
     if (!name || name.length > 120) throw new BadRequestException('name: 1–120 ký tự');
+    const extra = profile(body);
+    const kind = kindOf(body.kind) ?? 'company';
     try {
       const id = randomUUID();
-      await this.pool.query(`INSERT INTO tenants (id, slug, name) VALUES ($1,$2,$3)`, [id, slug, name]);
-      if (!body.admin) return { id, slug, name };
+      const cols = ['id', 'name', 'kind', ...Object.keys(extra)];
+      await this.pool.query(`INSERT INTO tenants (${cols.join(',')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(',')})`, [id, name, kind, ...Object.values(extra)]);
+      if (!body.admin) return { id, name, kind };
       try {
         const admin = await this.users.create({ ...body.admin, role: 'admin', tenantId: id });
-        return { id, slug, name, admin: { id: admin.id, username: admin.username } };
+        return { id, name, kind, admin: { id: admin.id, username: admin.username } };
       } catch (e) {
         await this.pool.query(`DELETE FROM tenants WHERE id = $1`, [id]);
         throw e;
       }
     } catch (e: any) {
-      if (e?.code === '23505') throw new ConflictException('slug đã tồn tại');
+      if (e?.code === '23505') throw new ConflictException('Mã số thuế đã tồn tại');
       throw e;
     }
   }
 
-  async update(id: string, body: { name?: unknown; active?: unknown }) {
+  async update(id: string, body: Record<string, unknown>) {
     if (!UUID_RE.test(id)) throw new NotFoundException();
     const name = body.name === undefined ? null : isStr(body.name) ? body.name.trim() : '';
     if (name !== null && (!name || name.length > 120)) throw new BadRequestException('name: 1–120 ký tự');
     if (body.active !== undefined && typeof body.active !== 'boolean') throw new BadRequestException('active phải là true/false');
-    const r = await this.pool.query(`UPDATE tenants SET name = COALESCE($2, name), active = COALESCE($3, active) WHERE id = $1`, [id, name, body.active ?? null]);
-    if (!r.rowCount) throw new NotFoundException();
+    const extra = profile(body);
+    const kind = kindOf(body.kind);
+    const sets = ['name = COALESCE($2, name)', 'active = COALESCE($3, active)', 'kind = COALESCE($4, kind)', ...Object.keys(extra).map((c, i) => `${c} = ${i + 5}`)];
+    try {
+      const r = await this.pool.query(`UPDATE tenants SET ${sets.join(', ')} WHERE id = $1`, [id, name, body.active ?? null, kind, ...Object.values(extra)]);
+      if (!r.rowCount) throw new NotFoundException();
+    } catch (e: any) {
+      if (e?.code === '23505') throw new ConflictException('Mã số thuế đã tồn tại');
+      throw e;
+    }
     clearSessionCache(); // khóa doanh nghiệp thì phiên của mọi người trong đó mất hiệu lực ngay
     return { id };
   }

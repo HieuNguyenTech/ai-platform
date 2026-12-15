@@ -15,11 +15,8 @@ import { Input } from '@/components/ui/input';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { useListParams } from '@/hooks/use-list-params';
 import { useMe } from '@/hooks/use-me';
-import { api, type Paginated, type Tenant, type TenantResources } from '@/lib/api';
+import { api, type Paginated, type Tenant, type TenantKind, type TenantResources } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
-
-const slugify = (s: string) =>
-  s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
 
 /** Doanh nghiệp (tenant): mỗi doanh nghiệp có tài khoản, nguồn dữ liệu và chatbot riêng, không thấy dữ liệu của nhau. */
 export default function TenantsPage() {
@@ -61,9 +58,23 @@ export default function TenantsPage() {
             cell: (r) => (
               <div className='grid'>
                 <span className='font-medium'>{r.name}</span>
-                <span className='text-muted-foreground font-mono text-xs'>{r.slug}</span>
+                {r.kind === 'individual' && <span className='text-muted-foreground text-xs'>Cá nhân</span>}
+                {r.taxCode && <span className='text-muted-foreground text-xs'>MST {r.taxCode}</span>}
               </div>
             )
+          },
+          {
+            id: 'contact',
+            header: 'Liên hệ',
+            cell: (r) =>
+              r.contactName || r.phone || r.email ? (
+                <div className='grid'>
+                  {r.contactName && <span>{r.contactName}</span>}
+                  <span className='text-muted-foreground text-xs'>{[r.phone, r.email].filter(Boolean).join(' · ')}</span>
+                </div>
+              ) : (
+                <span className='text-muted-foreground'>—</span>
+              )
           },
           { id: 'users', header: 'Tài khoản', align: 'right', cell: (r) => r.users },
           { id: 'bots', header: 'Chatbot', align: 'right', cell: (r) => r.collections },
@@ -81,7 +92,7 @@ export default function TenantsPage() {
 function TenantDialog({ target, onClose, onAssign }: { target: Tenant | 'new' | null; onClose: () => void; onAssign: (t: Tenant) => void }) {
   return (
     <Dialog open={!!target} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className='sm:max-w-md'>{target && <TenantForm key={target === 'new' ? 'new' : target.id} target={target} onClose={onClose} onAssign={onAssign} />}</DialogContent>
+      <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-lg'>{target && <TenantForm key={target === 'new' ? 'new' : target.id} target={target} onClose={onClose} onAssign={onAssign} />}</DialogContent>
     </Dialog>
   );
 }
@@ -90,9 +101,11 @@ function TenantForm({ target, onClose, onAssign }: { target: Tenant | 'new'; onC
   const qc = useQueryClient();
   const confirm = useConfirm();
   const t = target === 'new' ? null : target;
+  const [kind, setKind] = useState<TenantKind>(t?.kind ?? 'company');
+  const person = kind === 'individual';
   const [name, setName] = useState(t?.name ?? '');
-  const [slug, setSlug] = useState(t?.slug ?? '');
-  const [touched, setTouched] = useState(false);
+  const [info, setInfo] = useState({ taxCode: t?.taxCode ?? '', address: t?.address ?? '', phone: t?.phone ?? '', email: t?.email ?? '', website: t?.website ?? '', contactName: t?.contactName ?? '', note: t?.note ?? '' });
+  const set = (k: keyof typeof info) => (e: { target: { value: string } }) => setInfo((v) => ({ ...v, [k]: e.target.value }));
   const [active, setActive] = useState(t?.active ?? true);
   const [adminUser, setAdminUser] = useState('');
   const [adminPass, setAdminPass] = useState('');
@@ -102,7 +115,7 @@ function TenantForm({ target, onClose, onAssign }: { target: Tenant | 'new'; onC
     onClose();
   };
   const save = useMutation({
-    mutationFn: () => (t ? api(`tenants/${t.id}`, { method: 'PUT', body: { name: name.trim(), active } }) : api('tenants', { method: 'POST', body: { name: name.trim(), slug, ...(adminUser.trim() ? { admin: { username: adminUser.trim(), password: adminPass } } : {}) } })),
+    mutationFn: () => (t ? api(`tenants/${t.id}`, { method: 'PUT', body: { name: name.trim(), kind, active, ...info } }) : api('tenants', { method: 'POST', body: { name: name.trim(), kind, ...info, ...(adminUser.trim() ? { admin: { username: adminUser.trim(), password: adminPass } } : {}) } })),
     onSuccess: () => done(t ? 'Đã lưu.' : 'Đã tạo doanh nghiệp.'),
     onError: (e: Error) => toast.error(e.message)
   });
@@ -119,23 +132,48 @@ function TenantForm({ target, onClose, onAssign }: { target: Tenant | 'new'; onC
         <DialogDescription>{t ? 'Khóa doanh nghiệp thì mọi tài khoản của họ bị đăng xuất và không đăng nhập được.' : 'Sau khi tạo, gán chatbot và nguồn dữ liệu cho doanh nghiệp.'}</DialogDescription>
       </DialogHeader>
       <div className='grid gap-4'>
-        <FormField label='Tên' htmlFor='tn-name'>
-          <Input
-            id='tn-name'
-            value={name}
-            maxLength={120}
-            onChange={(e) => {
-              setName(e.target.value);
-              if (!t && !touched) setSlug(slugify(e.target.value));
-            }}
-          />
+        <div className='inline-flex w-fit rounded-md border p-0.5 text-sm'>
+          {(['company', 'individual'] as const).map((k) => (
+            <button key={k} type='button' onClick={() => setKind(k)} className={`rounded px-3 py-1 ${kind === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>
+              {k === 'company' ? 'Doanh nghiệp' : 'Cá nhân'}
+            </button>
+          ))}
+        </div>
+        <FormField label={person ? 'Họ và tên' : 'Tên doanh nghiệp'} htmlFor='tn-name'>
+          <Input id='tn-name' value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
         </FormField>
-        <FormField label='Mã (slug)' htmlFor='tn-slug' hint={t ? 'Không đổi được.' : 'Chữ thường, số, - hoặc _.'}>
-          <Input id='tn-slug' value={slug} disabled={!!t} className='font-mono' maxLength={50} onChange={(e) => { setTouched(true); setSlug(e.target.value); }} />
+        <div className='grid gap-4 sm:grid-cols-2'>
+          <FormField label={person ? 'Mã số thuế cá nhân' : 'Mã số thuế'} htmlFor='tn-tax'>
+            <Input id='tn-tax' value={info.taxCode} maxLength={20} className='font-mono' onChange={set('taxCode')} />
+          </FormField>
+          {!person && (
+            <FormField label='Website' htmlFor='tn-web'>
+              <Input id='tn-web' value={info.website} maxLength={200} placeholder='https://' onChange={set('website')} />
+            </FormField>
+          )}
+        </div>
+        <FormField label='Địa chỉ' htmlFor='tn-addr'>
+          <Input id='tn-addr' value={info.address} maxLength={255} onChange={set('address')} />
+        </FormField>
+        <div className={`grid gap-4 ${person ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+          {!person && (
+            <FormField label='Người liên hệ' htmlFor='tn-contact'>
+              <Input id='tn-contact' value={info.contactName} maxLength={120} onChange={set('contactName')} />
+            </FormField>
+          )}
+          <FormField label='Điện thoại' htmlFor='tn-phone'>
+            <Input id='tn-phone' value={info.phone} maxLength={30} onChange={set('phone')} />
+          </FormField>
+          <FormField label='Email' htmlFor='tn-email'>
+            <Input id='tn-email' type='email' value={info.email} maxLength={120} onChange={set('email')} />
+          </FormField>
+        </div>
+        <FormField label='Ghi chú' htmlFor='tn-note'>
+          <textarea id='tn-note' value={info.note} maxLength={2000} rows={2} onChange={set('note')} className='border-input bg-background w-full rounded-md border px-3 py-2 text-sm' />
         </FormField>
         {!t && (
           <div className='grid gap-3 rounded-md border border-dashed p-3'>
-            <p className='text-sm font-medium'>Admin đầu tiên của công ty <span className='text-muted-foreground font-normal'>(tùy chọn)</span></p>
+            <p className='text-sm font-medium'>Admin đầu tiên <span className='text-muted-foreground font-normal'>(tùy chọn)</span></p>
             <p className='text-muted-foreground text-xs'>Admin công ty có đầy đủ quyền trong công ty và tự tạo tài khoản cho nhân viên của họ. Có thể bỏ trống rồi tạo sau ở trang Người dùng.</p>
             <FormField label='Tên đăng nhập' htmlFor='tn-admin-user'>
               <Input id='tn-admin-user' value={adminUser} onChange={(e) => setAdminUser(e.target.value)} autoComplete='off' maxLength={50} />
@@ -172,7 +210,7 @@ function TenantForm({ target, onClose, onAssign }: { target: Tenant | 'new'; onC
         ) : (
           <span />
         )}
-        <LoadingButton loading={save.isPending} disabled={!name.trim() || (!t && !slug) || (!t && !!adminUser.trim() && adminPass.length < 8)} onClick={() => save.mutate()}>
+        <LoadingButton loading={save.isPending} disabled={!name.trim() || (!t && !!adminUser.trim() && adminPass.length < 8)} onClick={() => save.mutate()}>
           {t ? 'Lưu' : 'Tạo'}
         </LoadingButton>
       </DialogFooter>
