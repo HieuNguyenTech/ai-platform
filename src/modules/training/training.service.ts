@@ -9,6 +9,8 @@ import { SourcesService } from '../auth/sources.service';
 import { IngestionService } from '../ingestion/ingestion.service';
 import { toIngestItem } from '../admin/manual-import';
 import { CAUSES, classify } from './classify';
+import { planFaq } from './faq-plan';
+import type { ArticleFilters } from '../articles/articles.service';
 
 export const TRAINING_SOURCES = ['feedback', 'unanswered', 'error', 'manual'] as const;
 export const TRAINING_STATUSES = ['open', 'resolved', 'ignored'] as const;
@@ -206,7 +208,7 @@ export class TrainingService implements OnApplicationBootstrap, OnApplicationShu
 
   async resolve(id: string, body: ResolveInput) {
     if (!UUID_RE.test(id)) throw new BadRequestException('invalid id');
-    const { rows } = await this.pool.query(`SELECT id, query, status FROM training_items WHERE id=$1`, [id]);
+    const { rows } = await this.pool.query(`SELECT id, query, status, collection_slug AS "slug" FROM training_items WHERE id=$1`, [id]);
     const item = rows[0];
     if (!item) throw new NotFoundException('Không có mục này');
     if (item.status !== 'open') throw new BadRequestException('Mục này đã được xử lý');
@@ -218,7 +220,7 @@ export class TrainingService implements OnApplicationBootstrap, OnApplicationShu
       status = 'ignored';
     } else if (resolution === 'faq') {
       status = 'resolved';
-      ref = await this.createFaq(item.query, body);
+      ref = await this.createFaq(item, body);
     } else if (resolution === 'article_update') {
       status = 'resolved'; // người dùng đã tự sửa bài; chỉ ghi nhận
     } else {
@@ -241,22 +243,32 @@ export class TrainingService implements OnApplicationBootstrap, OnApplicationShu
     return { id, status: 'open' };
   }
 
-  /** Tạo bài hỏi-đáp qua đúng luồng nhập tài liệu hiện có (chia đoạn, tạo embedding như mọi bài khác). */
-  private async createFaq(originalQuery: string, body: ResolveInput) {
+  /**
+   * Tạo bài hỏi-đáp qua đúng luồng nhập tài liệu hiện có (chia đoạn, tạo embedding như mọi bài khác).
+   * Bài được may theo luật của chatbot phát sinh câu hỏi để chắc chắn chatbot đó đọc được nó.
+   */
+  private async createFaq(training: { id: string; query: string; slug: string }, body: ResolveInput) {
     if (!isStr(body.sourceId) || !body.sourceId) throw new BadRequestException('Thiếu sourceId: bài FAQ sẽ nằm ở nguồn nào?');
     if (!isStr(body.answer) || !body.answer.trim()) throw new BadRequestException('Thiếu câu trả lời chuẩn');
     const source = await this.sources.findActive(body.sourceId);
     if (!source) throw new NotFoundException('Nguồn không tồn tại hoặc đã tắt');
-    const question = (isStr(body.question) && body.question.trim()) || originalQuery;
+
+    const { rows } = await this.pool.query(`SELECT rules FROM collections WHERE slug=$1`, [training.slug]);
+    const rules = (rows[0]?.rules ?? {}) as ArticleFilters;
+    const plan = planFaq(rules, { sourceId: source.source_id, category: body.category, faqType: FAQ_SOURCE_TYPE });
+
+    const question = (isStr(body.question) && body.question.trim()) || training.query;
     const item = await toIngestItem({
       title: question,
       content: `Câu hỏi: ${question}\n\nTrả lời: ${body.answer.trim()}`,
       format: 'text',
-      category: body.category,
-      tags: ['faq'],
+      language: plan.language,
+      category: plan.category ?? undefined,
+      tags: plan.tags,
     });
-    const [r] = await this.ingestion.ingest(source, FAQ_SOURCE_TYPE, [item]);
+    // Mã cố định theo mục huấn luyện: mở lại rồi tạo FAQ lần nữa thì cập nhật bài cũ, không tạo bản trùng.
+    const [r] = await this.ingestion.ingest(source, plan.sourceType, [{ ...item, id: `faq-${training.id}` }]);
     if (r.status === 'failed') throw new BadRequestException(r.reason ?? 'Không tạo được bài FAQ');
-    return { sourceId: source.source_id, externalId: r.id, jobId: r.jobId ?? null, ingest: r.status };
+    return { sourceId: source.source_id, sourceType: plan.sourceType, externalId: r.id, jobId: r.jobId ?? null, ingest: r.status, adjusted: plan.adjusted };
   }
 }
