@@ -4,7 +4,7 @@ import { getConfig } from '../../common/config';
 import { InjectPool, toVector, withTx } from '../../db/db.module';
 import { invalidateContent } from '../../common/cache';
 import { sha256 } from '../../common/text';
-import { chunkHtml } from './chunker';
+import { chunkHtml, FAQ_WHOLE_CHARS } from './chunker';
 import { EmbedderService } from './embedder.service';
 
 @Injectable()
@@ -99,7 +99,9 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // Job cũ của cùng bài mà bản hiện tại đã index xong rồi thì bỏ qua.
     if (a.status === 'indexed' && a.indexed_hash === a.content_hash && a.pipeline_version === cfg.pipelineVersion) return;
 
-    const chunks = chunkHtml(a.content);
+    // Nhận FAQ qua thẻ, vì source_type có thể đã bị đổi cho khớp luật của chatbot (xem planFaq).
+    const isFaq = Array.isArray(a.metadata?.tags) && a.metadata.tags.includes('faq');
+    const chunks = chunkHtml(a.content, isFaq ? FAQ_WHOLE_CHARS : undefined);
     if (!chunks.length && a.summary) chunks.push({ heading: null, content: a.summary });
     if (!chunks.length) throw new Error('Article has no indexable content');
 

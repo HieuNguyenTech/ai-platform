@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
-import { htmlToText } from '../../common/text';
+import { parseBlocks, renderBlocks } from '../../common/html-blocks';
 import { InjectPool } from '../../db/db.module';
 
 /** Mỗi trường là danh sách cho phép (OR); bỏ trống = không lọc. Các trường kết hợp bằng AND. */
@@ -63,7 +63,7 @@ export class ArticlesService {
       publishedAt: r.published_at,
       updatedAt: r.source_updated_at,
       source: { sourceId: r.source_id, sourceType: r.source_type, externalId: r.external_id },
-      ...(withContent ? { content: htmlToText(r.content) } : {}),
+      ...(withContent ? { content: renderBlocks(parseBlocks(r.content)) } : {}),
     };
   }
 }

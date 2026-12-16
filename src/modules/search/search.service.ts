@@ -34,7 +34,9 @@ export class SearchService {
    * Nhánh từ khóa có trọng số thấp (KEYWORD_WEIGHT): câu hỏi tự nhiên chứa nhiều từ phổ biến nên
    * ngữ nghĩa phải là chính, từ khóa chỉ hỗ trợ khi trùng từ hiếm (mã sản phẩm, tên riêng).
    */
-  async search(query: string, topK: number, filters: ArticleFilters, visibilities: string[]): Promise<SearchHit[]> {
+  async search(rawQuery: string, topK: number, filters: ArticleFilters, visibilities: string[]): Promise<SearchHit[]> {
+    // Máy Mac/iOS có thể gửi dấu tiếng Việt ở dạng tách rời, làm vỡ từ khóa; kho lưu dạng dựng sẵn.
+    const query = rawQuery.normalize('NFC');
     const key = JSON.stringify([query.trim().toLowerCase(), topK, filters, visibilities]);
     return searchCache.wrap(key, () => this.run(query, topK, filters, visibilities));
   }

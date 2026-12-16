@@ -82,7 +82,7 @@ export function getConfig(): AppConfig {
     judgeEnabled: e.JUDGE_ENABLED !== "0",
     trustProxy: e.TRUST_PROXY === 'true' ? true : /^\d+$/.test(e.TRUST_PROXY ?? '') ? Number(e.TRUST_PROXY) : false,
     jobMaxAttempts: num(e.JOB_MAX_ATTEMPTS, 5),
-    pipelineVersion: num(e.PIPELINE_VERSION, 2),
+    pipelineVersion: num(e.PIPELINE_VERSION, 3),
     maxItemsPerRequest: num(e.MAX_ITEMS_PER_REQUEST, 50),
     maxBodyMb: num(e.MAX_BODY_MB, 5),
     signatureWindowSec: num(e.SIGNATURE_WINDOW_SEC, 300),
