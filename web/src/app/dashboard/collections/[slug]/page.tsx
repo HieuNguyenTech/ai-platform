@@ -159,8 +159,8 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
   return (
     <>
       {/* Từ xl: workspace cao đúng bằng màn hình, mỗi bên cuộn riêng nên khung chat luôn thấy trọn vẹn, không phải kéo trang. */}
-      <div className='grid gap-6 xl:h-[calc(100dvh-var(--header-height)-5rem)] xl:grid-cols-[minmax(0,1fr)_400px]'>
-        <div className='flex min-w-0 flex-col gap-6 xl:-mr-2 xl:overflow-y-auto xl:pr-2'>
+      <div className='grid gap-6 xl:h-[calc(100dvh-var(--header-height)-5rem)] xl:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_400px]'>
+        <div className='flex min-w-0 flex-col gap-6 xl:-mr-2 xl:min-h-0 xl:overflow-y-auto xl:pr-2'>
           <PageHeader
             title={
               c ? (
@@ -284,7 +284,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
           </Tabs>
         </div>
 
-        <div className='h-[600px] xl:h-full'>
+        <div className='h-[600px] xl:h-full xl:min-h-0'>
           <DirectChatPanel slug={slug} settings={s} />
         </div>
       </div>
