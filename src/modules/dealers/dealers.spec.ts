@@ -59,3 +59,11 @@ test('cột Sản phẩm: khớp đúng tên, ưu tiên nơi bán đủ, không 
   assert.deepEqual(split.byProduct.map((x) => x.product), ['GST999', 'ABC']);
   assert.match(split.message, /XYZ/);
 });
+
+test('một danh sách chung không ghi sản phẩm: mặc định đại lý nào cũng bán, có dặn gọi hỏi', () => {
+  const all = mergeDealers([{ title: 'Danh sách đại lý', dealers: [near, far] }]);
+  const r = recommendDealers('Từ Sơn', all, ['GST999']);
+  assert.deepEqual(names(r), [near.name, far.name]);
+  assert.ok(r.ok && 'note' in r);
+  assert.match(r.note, /gọi trước/);
+});

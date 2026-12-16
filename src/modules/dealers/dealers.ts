@@ -142,6 +142,16 @@ const sells = (d: MergedDealer, product: string) =>
  * không nơi nào bán đủ thì trả nơi gần nhất cho từng loại.
  */
 export function recommendDealers(place: string, dealers: MergedDealer[], products: string[] = [], limit = 3) {
+  // Chỉ có một danh sách chung, không ghi sản phẩm: mặc định đại lý nào cũng bán, nhưng phải dặn khách hỏi lại.
+  const titles = new Set(dealers.flatMap((d) => d.lists));
+  const unrecorded = titles.size === 1 && dealers.every((d) => !d.products.length);
+  if (products.length && unrecorded && !products.some((p) => dealers.some((d) => sells(d, p)))) {
+    const result = findNearestDealers(place, dealers, limit);
+    return result.ok
+      ? { ...result, note: `${result.note} Danh sách không ghi đại lý bán sản phẩm nào: dặn khách gọi trước để hỏi còn hàng.` }
+      : result;
+  }
+
   const complete = dealers.filter((d) => products.every((p) => sells(d, p)));
   if (complete.length) return findNearestDealers(place, complete, limit);
 
