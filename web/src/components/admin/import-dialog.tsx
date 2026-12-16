@@ -19,20 +19,21 @@ type Doc = {
   content?: string;
   format?: 'text' | 'markdown' | 'html';
   file?: { name: string; data: string };
+  dealerList?: boolean;
   language?: string;
   category?: string;
   tags?: string[];
 };
 type Result = { title: string; status: 'accepted' | 'ignored' | 'failed'; reason?: string; key?: string };
 
-/** File đọc ngay trên trình duyệt; .docx/.pdf gửi lên server để đọc chữ. */
+/** File đọc ngay trên trình duyệt; .docx/.pdf/.xlsx gửi lên server để đọc chữ. */
 const TEXT_EXT: Record<string, Doc['format']> = { txt: 'text', md: 'markdown', markdown: 'markdown', html: 'html', htm: 'html' };
-const BINARY_EXT = ['docx', 'pdf'];
+const BINARY_EXT = ['docx', 'pdf', 'xlsx'];
 const ACCEPT = [...Object.keys(TEXT_EXT), ...BINARY_EXT].map((e) => `.${e}`).join(',');
 const MAX_FILE_MB = 3;
 const MAX_FILES = 20; // trùng MAX_IMPORT_DOCS phía server
 
-type Picked = { key: string; file: File; title: string };
+type Picked = { key: string; file: File; title: string; dealerList?: boolean };
 
 const ext = (name: string) => name.toLowerCase().split('.').pop() ?? '';
 const baseName = (name: string) => name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
@@ -50,7 +51,7 @@ function readBase64(file: File) {
 async function fileToDoc(p: Picked): Promise<Doc> {
   const e = ext(p.file.name);
   if (TEXT_EXT[e]) return { title: p.title, content: await p.file.text(), format: TEXT_EXT[e] };
-  return { title: p.title, file: { name: p.file.name, data: await readBase64(p.file) } };
+  return { title: p.title, dealerList: p.dealerList, file: { name: p.file.name, data: await readBase64(p.file) } };
 }
 
 function FileIcon({ name }: { name: string }) {
@@ -211,7 +212,7 @@ export function ImportDialog({ sourceId, open, onClose }: { sourceId: string; op
                   </span>
                   <span className='text-sm font-medium'>Kéo thả file vào đây hoặc bấm để chọn</span>
                   <span className='text-muted-foreground text-xs'>
-                    Word (.docx), PDF, Markdown, HTML, văn bản (.txt). Tối đa {MAX_FILES} file, mỗi file {MAX_FILE_MB}MB.
+                    Word (.docx), Excel (.xlsx), PDF, Markdown, HTML, văn bản (.txt). Tối đa {MAX_FILES} file, mỗi file {MAX_FILE_MB}MB.
                   </span>
                 </button>
                 <input ref={input} type='file' multiple accept={ACCEPT} className='hidden' onChange={(e) => addFiles(e.target.files)} />
@@ -235,6 +236,16 @@ export function ImportDialog({ sourceId, open, onClose }: { sourceId: string; op
                               {p.file.name} · {fmtSize(p.file.size)}
                               {r?.status === 'failed' && <span className='text-destructive'> · {r.reason}</span>}
                             </span>
+                            {ext(p.file.name) === 'xlsx' && (
+                              <label className='flex items-center gap-2 text-xs'>
+                                <input
+                                  type='checkbox'
+                                  checked={!!p.dealerList}
+                                  onChange={(e) => setFiles((cur) => cur.map((x) => (x.key === p.key ? { ...x, dealerList: e.target.checked } : x)))}
+                                />
+                                Đây là danh sách đại lý. Ghi sản phẩm ở cột “Sản phẩm”, hoặc ở tiêu đề (ví dụ “Đại lý bán GST999”)
+                              </label>
+                            )}
                           </div>
                           {
                             <Button

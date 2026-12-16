@@ -1,5 +1,5 @@
 {
-  "compilerOptions": {
+  "compilerOptions": { "resolveJsonModule": true,
     "module": "commonjs",
     "target": "ES2022",
     "outDir": "./dist",

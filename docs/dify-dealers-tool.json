@@ -1,0 +1,30 @@
+{
+  "openapi": "3.0.1",
+  "info": { "title": "Tìm đại lý gần nhất", "version": "1.0.0" },
+  "servers": [{ "url": "https://DOMAIN_AI_PLATFORM/api/v1/dealers/SLUG_CHATBOT" }],
+  "paths": {
+    "/nearest": {
+      "post": {
+        "operationId": "tim_dai_ly_gan_nhat",
+        "summary": "Tìm đại lý gần khách nhất. Dùng khi khách hỏi mua ở đâu, đại lý gần nhất. Chưa biết khách ở đâu thì hỏi trước khi gọi.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["place"],
+                "properties": {
+                  "place": { "type": "string", "description": "Xã/phường, tỉnh thành khách đang ở, ví dụ \"Từ Sơn, Bắc Ninh\"" },
+                  "product": { "type": "string", "description": "Tên sản phẩm khách hỏi mua, ví dụ \"GST999\"; nhiều sản phẩm thì cách nhau dấu phẩy, ví dụ \"GST999, GS55\". Bỏ trống nếu khách không nói sản phẩm" },
+                  "limit": { "type": "integer", "description": "Số đại lý, 1-5, mặc định 3" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Danh sách đại lý kèm khoảng cách ước lượng" } }
+      }
+    }
+  }
+}

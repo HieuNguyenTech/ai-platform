@@ -1,6 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { esc, textToHtml } from '../../common/text';
+import type { Dealer } from '../dealers/dealers';
+import { readXlsx } from './xlsx';
 
 /** sourceType của bài nhập tay trên trang admin (bài từ hệ thống nguồn mang sourceType riêng của chúng). */
 export const MANUAL_SOURCE_TYPE = 'manual';
@@ -10,8 +12,10 @@ export interface ManualDoc {
   /** Văn bản, Markdown hoặc HTML (xem `format`). Bỏ trống khi gửi file. */
   content?: string;
   format?: 'text' | 'markdown' | 'html';
-  /** File .docx hoặc .pdf dạng base64; server tự đọc chữ ra. */
+  /** File .docx, .pdf hoặc .xlsx dạng base64; server tự đọc chữ ra. */
   file?: { name: string; data: string };
+  /** File .xlsx là danh sách đại lý: gán tọa độ để công cụ tìm đại lý gần nhất dùng. */
+  dealerList?: boolean;
   language?: string;
   category?: string;
   tags?: string[];
@@ -53,6 +57,16 @@ async function fileToHtml(file: { name: string; data: string }) {
   }
 }
 
+const decode = (data: string) => Buffer.from(data.replace(/^data:[^,]*,/, ''), 'base64');
+
+async function readSpreadsheet(file: { name: string; data: string }, asDealerList: boolean) {
+  try {
+    return await readXlsx(decode(file.data), asDealerList);
+  } catch (e) {
+    throw new BadRequestException(`Không nhập được file "${file.name}": ${(e as Error).message}`);
+  }
+}
+
 async function readFile(file: { name: string; data: string }) {
   const buf = Buffer.from(file.data.replace(/^data:[^,]*,/, ''), 'base64');
   if (!buf.length) throw new BadRequestException(`File "${file.name}" rỗng`);
@@ -68,7 +82,7 @@ async function readFile(file: { name: string; data: string }) {
     const { text } = await extractText(pdf, { mergePages: false });
     return (text as string[]).map((page) => textToHtml(page)).join('\n');
   }
-  throw new BadRequestException(`Không đọc được file "${file.name}". Hỗ trợ .docx, .pdf (và .txt, .md, .html đọc trên trình duyệt).`);
+  throw new BadRequestException(`Không đọc được file "${file.name}". Hỗ trợ .docx, .pdf, .xlsx (và .txt, .md, .html đọc trên trình duyệt).`);
 }
 
 /** Chuyển một tài liệu nhập tay thành item cho IngestionService. */
@@ -76,9 +90,11 @@ export async function toIngestItem(doc: ManualDoc) {
   if (!doc || typeof doc !== 'object') throw new BadRequestException('Tài liệu không hợp lệ');
   if (!isStr(doc.title) || !doc.title.trim()) throw new BadRequestException('Thiếu tiêu đề');
   let content: string;
+  let dealers: Dealer[] = [];
   if (doc.file) {
     if (!isStr(doc.file.name) || !isStr(doc.file.data)) throw new BadRequestException('file phải có name và data');
-    content = await fileToHtml(doc.file);
+    if (/\.xlsx$/i.test(doc.file.name)) ({ html: content, dealers } = await readSpreadsheet(doc.file, doc.dealerList === true));
+    else content = await fileToHtml(doc.file);
   } else {
     if (!isStr(doc.content) || !doc.content.trim()) throw new BadRequestException(`“${doc.title}”: thiếu nội dung`);
     content = doc.format === 'html' ? doc.content : doc.format === 'markdown' ? markdownToHtml(doc.content) : textToHtml(doc.content);
@@ -89,6 +105,7 @@ export async function toIngestItem(doc: ManualDoc) {
   if (Array.isArray(doc.tags)) metadata.tags = doc.tags.filter(isStr).map((t) => t.trim()).filter(Boolean);
   if (isStr(doc.url) && doc.url.trim()) metadata.url = doc.url.trim();
   if (doc.file) metadata.fileName = doc.file.name;
+  if (dealers.length) metadata.dealers = dealers;
   const now = new Date();
   return {
     id: randomUUID(),
