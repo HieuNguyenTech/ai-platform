@@ -75,8 +75,49 @@ function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: numb
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
+/** Vùng miền -> tỉnh theo tên trước sáp nhập, đúng như ghi trong file đại lý (Bình Định nay thuộc Gia Lai nhưng không phải Tây Nguyên). */
+const NORTHWEST = 'Lai Châu,Điện Biên,Sơn La,Hòa Bình,Lào Cai,Yên Bái';
+const NORTHEAST = 'Hà Giang,Cao Bằng,Bắc Kạn,Tuyên Quang,Lạng Sơn,Thái Nguyên,Bắc Giang,Phú Thọ,Quảng Ninh';
+const RED_RIVER = 'Hà Nội,Vĩnh Phúc,Bắc Ninh,Hải Dương,Hải Phòng,Hưng Yên,Thái Bình,Hà Nam,Nam Định,Ninh Bình,Quảng Ninh';
+const NORTH_CENTRAL = 'Thanh Hóa,Nghệ An,Hà Tĩnh,Quảng Bình,Quảng Trị,Thừa Thiên Huế,Huế';
+const SOUTH_CENTRAL = 'Đà Nẵng,Quảng Nam,Quảng Ngãi,Bình Định,Phú Yên,Khánh Hòa,Ninh Thuận,Bình Thuận';
+const HIGHLANDS = 'Kon Tum,Gia Lai,Đắk Lắk,Đắc Lắc,Đắk Nông,Lâm Đồng';
+const SOUTHEAST = 'Hồ Chí Minh,Bình Dương,Bà Rịa Vũng Tàu,Đồng Nai,Bình Phước,Tây Ninh';
+const MEKONG = 'Long An,Tiền Giang,Bến Tre,Trà Vinh,Vĩnh Long,Đồng Tháp,An Giang,Kiên Giang,Cần Thơ,Hậu Giang,Sóc Trăng,Bạc Liêu,Cà Mau';
+const REGIONS: [string, string[], string][] = [
+  ['Tây Nguyên', ['tay nguyen'], HIGHLANDS],
+  ['Tây Bắc', ['tay bac'], NORTHWEST],
+  ['Đông Bắc', ['dong bac'], NORTHEAST],
+  ['Đồng bằng sông Hồng', ['dong bang song hong', 'dong bang bac bo'], RED_RIVER],
+  ['Bắc Trung Bộ', ['bac trung bo'], NORTH_CENTRAL],
+  ['Nam Trung Bộ', ['nam trung bo'], SOUTH_CENTRAL],
+  ['Đông Nam Bộ', ['dong nam bo'], SOUTHEAST],
+  ['Miền Tây', ['mien tay', 'tay nam bo', 'dong bang song cuu long'], MEKONG],
+  ['Miền Bắc', ['mien bac'], [NORTHWEST, NORTHEAST, RED_RIVER].join()],
+  ['Miền Trung', ['mien trung'], [NORTH_CENTRAL, SOUTH_CENTRAL].join()],
+  ['Miền Nam', ['mien nam'], [SOUTHEAST, MEKONG].join()],
+];
+
+const words = (s: string) => ` ${s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+
+/** Khách chỉ nói vùng: không tính được khoảng cách, nên liệt kê đại lý trong vùng theo tỉnh. */
+function dealersInRegion([region, , provinces]: (typeof REGIONS)[number], list: Dealer[]) {
+  const inside = new Set(provinces.split(',').map(key));
+  const provinceOf = (d: Dealer) => d.address.split(',').pop()!.trim();
+  const found = list.filter((d) => inside.has(key(provinceOf(d)))).sort((a, b) => provinceOf(a).localeCompare(provinceOf(b), 'vi'));
+  if (!found.length) return { ok: false as const, reason: 'no_dealer_in_region', message: `Chưa có đại lý ở khu vực ${region}.` };
+  return {
+    ok: true as const,
+    from: region,
+    note: `Khách mới nói vùng ${region}: có ${found.length} đại lý. Nêu danh sách và hỏi khách ở tỉnh, xã nào để chỉ nơi gần nhất.`,
+    dealers: found.slice(0, 10).map(({ lat, lng, ...d }) => d),
+  };
+}
+
 export function findNearestDealers(place: string, list: Dealer[], limit = 3) {
   const province = findProvince(place, gazetteer);
+  const region = province ? undefined : REGIONS.find(([, names]) => names.some((n) => words(place).includes(` ${n} `)));
+  if (region) return dealersInRegion(region, list);
   const wards = findWards(place, gazetteer, province);
   const provinces = [...new Set(wards.map((w) => w.province))];
   if (provinces.length > 1) {

@@ -14,7 +14,7 @@ test('xếp đại lý theo khoảng cách, hiểu cả chữ không dấu', () 
     assert.ok(r.ok);
     assert.equal(r.from, 'Từ Sơn, Bắc Ninh');
     assert.deepEqual(r.dealers.map((d) => d.name), ['Đại lý Gần', 'Đại lý Xa']);
-    assert.ok(r.dealers[0].distanceKm < 30);
+    assert.ok((r.dealers[0] as unknown as { distanceKm: number }).distanceKm < 30);
   }
 });
 
@@ -66,4 +66,19 @@ test('một danh sách chung không ghi sản phẩm: mặc định đại lý n
   assert.deepEqual(names(r), [near.name, far.name]);
   assert.ok(r.ok && 'note' in r);
   assert.match(r.note, /gọi trước/);
+});
+
+test('khách nói tên vùng: liệt kê đại lý trong vùng, theo tỉnh ghi trong file', () => {
+  const rows = parseDealers(HEADER, [
+    ['1', 'Gia Lai', '1', '', 'Gia Lai', 'x'],
+    ['2', 'Đắk Lắk', '2', '', 'Đắc Lắc', 'x'],
+    ['3', 'Bình Định', '3', '', 'Bình Định', 'x'],
+  ]);
+  for (const place of ['Tây Nguyên', 'khu vực tay nguyen']) {
+    const r = findNearestDealers(place, rows);
+    assert.ok(r.ok);
+    assert.deepEqual(r.dealers.map((d) => d.name).sort(), ['Gia Lai', 'Đắk Lắk']);
+  }
+  const none = findNearestDealers('miền Tây', rows);
+  assert.ok(!none.ok && none.reason === 'no_dealer_in_region');
 });
