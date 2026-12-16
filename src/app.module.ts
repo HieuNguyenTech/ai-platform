@@ -1,3 +1,4 @@
+import { DealersModule } from './modules/dealers/dealers.controller';
 import { Module } from '@nestjs/common';
 import { DbModule } from './db/db.module';
 import { AdminModule } from './modules/admin/admin.module';
@@ -19,6 +20,6 @@ import { ToolsModule } from "./modules/tools/tools.module";
 import { EvaluationModule } from './modules/evaluation/evaluation.module';
 
 @Module({
-  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule, ChatModule, MediaModule, TrainingModule, EvaluationModule, ToolsModule, MemoryModule, TenantsModule, AnalyticsModule],
+  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule, ChatModule, MediaModule, TrainingModule, EvaluationModule, ToolsModule, DealersModule, MemoryModule, TenantsModule, AnalyticsModule],
 })
 export class AppModule {}
