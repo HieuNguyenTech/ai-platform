@@ -20,7 +20,7 @@ export interface ManualDoc {
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
 
-/** Markdown tối giản -> HTML. Chỉ cần tiêu đề (# ## ###) để chia đoạn đúng; phần còn lại giữ là văn bản. */
+/** Markdown tối giản -> HTML. Chỉ đổi tiêu đề; danh sách, bảng, chữ đậm giữ là văn bản, bộ chia đoạn tự đọc (html-blocks). */
 function markdownToHtml(md: string) {
   const out: string[] = [];
   let para: string[] = [];
@@ -32,7 +32,7 @@ function markdownToHtml(md: string) {
     const h = /^(#{1,6})\s+(.*)$/.exec(line);
     if (h) {
       flush();
-      const n = Math.min(h[1].length, 3);
+      const n = h[1].length;
       out.push(`<h${n}>${esc(h[2].trim())}</h${n}>`);
     } else if (!line.trim()) flush();
     else para.push(line);
