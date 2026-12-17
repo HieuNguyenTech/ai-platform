@@ -141,6 +141,9 @@ export class ChatService {
       // Bài mà Dify vừa lấy qua endpoint retrieval cho lượt hỏi này (kể cả khi Dify viết lại câu hỏi) = dẫn chứng của câu trả lời.
       const hits = takeHits(args.slug, args.query, started);
       const citations = toCitations(hits, args.citationMinSimilarity ?? undefined);
+      // Lấy câu hỏi gợi ý song song với các thao tác ghi log bên dưới. Trước đây
+      // truy vấn này chạy tuần tự sau các lần UPDATE nên làm chậm sự kiện done.
+      const suggestionsPromise = args.followUps ? this.questions.suggest(args.slug, conv.id, hits) : Promise.resolve([] as string[]);
       // Nối dòng "Nguồn" vào câu trả lời để mọi kênh (widget, Zalo, API…) đều có link. Đặt CHAT_APPEND_SOURCES=0 để tắt.
       const extra = process.env.CHAT_APPEND_SOURCES === '0' ? '' : sourcesText(citations);
       if (extra) {
@@ -157,7 +160,7 @@ export class ChatService {
       ]);
       this.memory.learn({ slug: args.slug, userRef: args.userRef, channel: args.channel, conversationId: conv.id, difyAppKey: args.difyAppKey });
       this.judge.schedule(messageId);
-      const suggestions = args.followUps ? await this.questions.suggest(args.slug, conv.id, hits) : [];
+      const suggestions = await suggestionsPromise;
       yield { type: 'done', conversationId: conv.id, messageId, usage: turn.usage, citations, suggestions };
     } catch (e: any) {
       const aborted = signal.aborted;
