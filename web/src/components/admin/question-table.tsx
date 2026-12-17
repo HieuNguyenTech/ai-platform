@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useConfirm } from '@/components/admin/confirm';
 import { FormField } from '@/components/admin/form-field';
@@ -14,32 +14,94 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useListParams } from '@/hooks/use-list-params';
-import { api, type Collection, type Paginated, type SuggestedQuestion } from '@/lib/api';
+import { api, type Collection, type Paginated, type Source, type SuggestedQuestion } from '@/lib/api';
 
 type Editing = { question?: SuggestedQuestion };
+type ArticleOption = { id: number; title: string };
+
+/** Ô tìm bài với danh sách kết quả ngay bên dưới; chọn xong thu lại thành một dòng. */
+function ArticlePicker({ sourceId, value, onChange }: { sourceId: string; value: ArticleOption | null; onChange: (a: ArticleOption | null) => void }) {
+  const [search, setSearch] = useState('');
+  const [term, setTerm] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+  const articles = useQuery({
+    queryKey: ['question-articles', sourceId, term],
+    queryFn: () => api<ArticleOption[]>(`questions/articles?sourceId=${encodeURIComponent(sourceId)}&search=${encodeURIComponent(term)}`),
+    enabled: !value
+  });
+
+  if (value) {
+    return (
+      <div className='border-primary bg-primary/5 flex items-center gap-3 rounded-lg border p-3'>
+        <Icons.post className='text-primary size-4 shrink-0' />
+        <div className='min-w-0 flex-1'>
+          <p className='text-sm font-medium break-words'>{value.title}</p>
+        </div>
+        <Button type='button' size='sm' variant='ghost' onClick={() => onChange(null)}>
+          Đổi bài
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className='overflow-hidden rounded-lg border'>
+      <div className='relative border-b'>
+        <Icons.search className='text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2' />
+        <Input
+          id='article'
+          autoFocus
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          // Enter trong ô tìm không được gửi cả biểu mẫu.
+          onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+          placeholder='Tìm theo tiêu đề bài…'
+          className='border-0 ps-9 shadow-none focus-visible:ring-0'
+        />
+      </div>
+      <ul className='max-h-56 overflow-y-auto p-1'>
+        {articles.data?.map((a) => (
+          <li key={a.id}>
+            <button type='button' onClick={() => onChange(a)} className='hover:bg-muted focus-visible:bg-muted w-full rounded-md px-2.5 py-2 text-left outline-none'>
+              <span className='block text-sm break-words'>{a.title}</span>
+            </button>
+          </li>
+        ))}
+        {!articles.data?.length && (
+          <li className='text-muted-foreground px-2.5 py-6 text-center text-sm'>
+            {articles.error ? articles.error.message : articles.isLoading ? 'Đang tìm…' : 'Không tìm thấy bài nào'}
+          </li>
+        )}
+      </ul>
+    </div>
+  );
+}
 
 /** Thêm hoặc sửa một câu hỏi. Không có `articleId` thì phải chọn bài. */
 function QuestionDialog({ editing, articleId, onClose, onSaved }: { editing: Editing; articleId?: number; onClose: () => void; onSaved: () => void }) {
   const current = editing.question;
   const needArticle = !current && !articleId;
   const [text, setText] = useState(current?.question ?? '');
-  const [search, setSearch] = useState('');
-  const [picked, setPicked] = useState('');
-  const articles = useQuery({
-    queryKey: ['question-articles', search],
-    queryFn: () => api<{ id: number; title: string }[]>(`questions/articles?search=${encodeURIComponent(search)}`),
-    placeholderData: keepPreviousData,
+  const [article, setArticle] = useState<ArticleOption | null>(null);
+  const [sourceId, setSourceId] = useState('');
+  // API chỉ trả nguồn mà tài khoản được thấy (tài khoản doanh nghiệp: nguồn của doanh nghiệp mình).
+  const sources = useQuery({
+    queryKey: ['sources', 'all'],
+    queryFn: () => api<Paginated<Source>>('sources?limit=100'),
+    select: (r) => r.data,
     enabled: needArticle
   });
-  // Bài đã chọn không còn trong kết quả tìm kiếm mới thì coi như chưa chọn.
-  const chosen = articles.data?.some((a) => String(a.id) === picked) ? picked : '';
+  const sourceItems = (sources.data ?? []).map((s) => ({ value: s.sourceId, label: s.name }));
   const save = useMutation({
     mutationFn: () =>
       current
         ? api(`questions/${current.id}`, { method: 'PUT', body: { question: text } })
-        : api('questions', { method: 'POST', body: { question: text, articleId: articleId ?? Number(chosen) } }),
+        : api('questions', { method: 'POST', body: { question: text, articleId: articleId ?? article?.id } }),
     onSuccess: () => {
       toast.success('Đã lưu câu hỏi');
       onSaved();
@@ -50,7 +112,7 @@ function QuestionDialog({ editing, articleId, onClose, onSaved }: { editing: Edi
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent className='sm:max-w-lg'>
         <DialogHeader>
           <DialogTitle>{current ? 'Sửa câu hỏi' : 'Thêm câu hỏi'}</DialogTitle>
         </DialogHeader>
@@ -62,19 +124,36 @@ function QuestionDialog({ editing, articleId, onClose, onSaved }: { editing: Edi
           }}
         >
           {needArticle && (
-            <FormField label='Bài chứa câu trả lời' htmlFor='article' hint='Gõ để tìm, hiện tối đa 20 bài.'>
-              <div className='grid gap-2'>
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder='Tìm theo tiêu đề bài…' />
-                <NativeSelect id='article' value={chosen} onChange={(e) => setPicked(e.target.value)} className='w-full'>
-                  <NativeSelectOption value=''>Chọn bài…</NativeSelectOption>
-                  {articles.data?.map((a) => (
-                    <NativeSelectOption key={a.id} value={String(a.id)}>
-                      {a.title}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </div>
-            </FormField>
+            <>
+              <FormField label='Nguồn dữ liệu' htmlFor='source' hint={sources.data && !sources.data.length ? 'Chưa có nguồn nào bạn được dùng.' : undefined}>
+                <Select
+                  items={sourceItems}
+                  value={sourceId || null}
+                  onValueChange={(v) => {
+                    setSourceId(v ? String(v) : '');
+                    setArticle(null);
+                  }}
+                >
+                  <SelectTrigger id='source' className='w-full'>
+                    <SelectValue placeholder={sources.isLoading ? 'Đang tải…' : 'Chọn nguồn dữ liệu'} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {sourceItems.map((s) => (
+                        <SelectItem key={s.value} value={s.value}>
+                          {s.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </FormField>
+              {sourceId && (
+                <FormField label='Bài chứa câu trả lời' htmlFor='article'>
+                  <ArticlePicker key={sourceId} sourceId={sourceId} value={article} onChange={setArticle} />
+                </FormField>
+              )}
+            </>
           )}
           <FormField label='Câu hỏi' htmlFor='question' hint='Viết như người dùng sẽ hỏi. Bài phải trả lời được câu này.'>
             <Input id='question' value={text} onChange={(e) => setText(e.target.value)} maxLength={160} required />
@@ -83,7 +162,7 @@ function QuestionDialog({ editing, articleId, onClose, onSaved }: { editing: Edi
             <Button type='button' variant='outline' onClick={onClose}>
               Hủy
             </Button>
-            <Button type='submit' disabled={save.isPending || !text.trim() || (needArticle && !chosen)}>
+            <Button type='submit' disabled={save.isPending || !text.trim() || (needArticle && !article)}>
               Lưu
             </Button>
           </DialogFooter>

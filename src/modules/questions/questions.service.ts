@@ -98,9 +98,9 @@ export class QuestionsService {
     const p = parseList(q, { title: 'a.title' }, 'title.asc', 'a.id');
     const { rows } = await this.pool.query(
       `SELECT a.id::int, a.title FROM articles a JOIN sources s ON s.source_id = a.source_id
-        WHERE a.status <> 'deleted' AND ($1::text IS NULL OR a.title ILIKE $1) AND ${tenantScope('s.tenant_id')}
+        WHERE a.status <> 'deleted' AND ($1::text IS NULL OR a.title ILIKE $1) AND ($2::text IS NULL OR a.source_id = $2) AND ${tenantScope('s.tenant_id')}
         ORDER BY ${p.orderBy} LIMIT 20`,
-      [p.like],
+      [p.like, qs(q.sourceId)],
     );
     return rows as { id: number; title: string }[];
   }
