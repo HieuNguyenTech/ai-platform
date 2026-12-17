@@ -75,11 +75,13 @@ export class AnalyticsService {
     const { rows } = await this.pool.query(
       `SELECT to_char(d, 'YYYY-MM-DD') AS date,
               COALESCE(x.messages, 0)::int AS messages, COALESCE(x.conversations, 0)::int AS conversations,
-              COALESCE(x.tokens, 0)::float8 AS tokens, COALESCE(x.errors, 0)::int AS errors, COALESCE(x.unhelpful, 0)::int AS unhelpful
+              COALESCE(x.tokens, 0)::float8 AS tokens,
+              COALESCE(x.prompt, 0)::float8 AS "promptTokens", COALESCE(x.completion, 0)::float8 AS "completionTokens", COALESCE(x.errors, 0)::int AS errors, COALESCE(x.unhelpful, 0)::int AS unhelpful
          FROM generate_series(CURRENT_DATE - ($2::int - 1), CURRENT_DATE, interval '1 day') d
          LEFT JOIN (
            SELECT m.created_at::date AS day, count(*) AS messages, count(DISTINCT m.conversation_id) AS conversations,
-                  sum(m.total_tokens) AS tokens, count(*) FILTER (WHERE m.status = 'error') AS errors,
+                  sum(m.total_tokens) AS tokens, sum(m.prompt_tokens) AS prompt, sum(m.completion_tokens) AS completion,
+                  count(*) FILTER (WHERE m.status = 'error') AS errors,
                   count(*) FILTER (WHERE m.feedback = -1) AS unhelpful
              FROM chat_messages m
             WHERE m.created_at >= CURRENT_DATE - ($2::int - 1) AND ($1::text IS NULL OR m.collection_slug = $1) AND ${slugScope('m.collection_slug')}

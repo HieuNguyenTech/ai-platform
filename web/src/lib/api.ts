@@ -327,7 +327,7 @@ export type AnalyticsOverview = {
   previous: Totals;
   unanswered: { total: number; unanswered: number; rate: number | null };
   unansweredPrevious: { total: number; unanswered: number; rate: number | null };
-  daily: { date: string; messages: number; conversations: number; tokens: number; errors: number; unhelpful: number }[];
+  daily: { date: string; messages: number; conversations: number; tokens: number; promptTokens: number; completionTokens: number; errors: number; unhelpful: number }[];
   topQuestions: { query: string; count: number; unhelpful: number; lastAt: string }[];
   bots: { slug: string; name: string; messages: number; errors: number; tokens: number; helpful: number; unhelpful: number }[];
   training: { open: number; byCause: { cause: string; items: number; occurrences: number }[] };
