@@ -24,6 +24,12 @@ test('parseQuestions: chỉ nhận câu có trích dẫn nằm trong đúng đo�
   assert.deepEqual(out.map((q) => [q.chunkHash, q.question]), [['a', 'GS55 sinh trưởng bao lâu?']]);
 });
 
+test('parseQuestions: loại câu quá dài và giữ tối đa 2 câu mỗi đoạn', () => {
+  const item = (question: string) => ({ chunk: 1, question, quote: '105 ngày' });
+  const out = parseQuestions(JSON.stringify([item('x'.repeat(71)), item('a?'), item('b?'), item('c?')]), [chunk('a', text)]);
+  assert.deepEqual(out.map((q) => q.question), ['a?', 'b?']);
+});
+
 test('parseQuestions: ném lỗi khi model không trả JSON', () => {
   assert.throws(() => parseQuestions('Xin lỗi, tôi không rõ.', [chunk('a', text)]));
 });

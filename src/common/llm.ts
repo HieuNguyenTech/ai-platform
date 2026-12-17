@@ -30,7 +30,7 @@ export async function completeText(a: { slug: string; difyAppKey: string; system
       body: JSON.stringify({ inputs: { system_prompt: a.system }, query: a.input, response_mode: 'blocking', conversation_id: '', user: a.userTag }),
       signal,
     });
-    if (!res.ok) throw new Error(`Dify ${res.status}`);
+    if (!res.ok) throw new Error(`Dify ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
     const j: any = await res.json();
     return String(j?.answer ?? '');
   } finally {
