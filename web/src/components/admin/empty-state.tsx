@@ -10,7 +10,7 @@ export type EmptyProps = {
 
 export function EmptyState({ icon: Icon, title, description, action }: EmptyProps) {
   return (
-    <Empty className='py-10'>
+    <Empty className='py-14'>
       <EmptyHeader>
         {Icon && (
           <EmptyMedia variant='icon'>

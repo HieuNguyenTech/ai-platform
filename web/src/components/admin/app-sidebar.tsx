@@ -25,12 +25,12 @@ export function AppSidebar() {
   const me = useMe().data;
   const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (!i.adminOnly || me?.role === 'admin') && !(i.platformOnly && me?.tenantId)) })).filter((g) => g.items.length);
   return (
-    <Sidebar collapsible='icon' variant='inset'>
-      <SidebarHeader>
+    <Sidebar collapsible='icon' variant='inset' className='[&_[data-slot=sidebar-inner]]:border-border/70'>
+      <SidebarHeader className='px-2 pb-2'>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size='lg' render={<Link href='/dashboard' />}>
-              <div className='bg-foreground text-background flex size-8 items-center justify-center rounded-lg text-sm font-medium'>
+              <div className='bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-md text-sm font-semibold'>
                 G
               </div>
               <div className='grid leading-tight'>
@@ -43,12 +43,12 @@ export function AppSidebar() {
       </SidebarHeader>
       <SidebarContent>
         {groups.map((group) => (
-          <SidebarGroup key={group.label || 'main'}>
-            {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
+          <SidebarGroup key={group.label || 'main'} className='px-2 py-2'>
+            {group.label && <SidebarGroupLabel className='px-2 text-[0.68rem] font-medium tracking-wide'>{group.label}</SidebarGroupLabel>}
             <SidebarMenu>
               {group.items.map((item) => (
                 <SidebarMenuItem key={item.url}>
-                  <SidebarMenuButton tooltip={item.title} isActive={active?.url === item.url} render={<Link href={item.url} />}>
+                  <SidebarMenuButton className='h-9 rounded-md' tooltip={item.title} isActive={active?.url === item.url} render={<Link href={item.url} />}>
                     <item.icon />
                     <span>{item.title}</span>
                   </SidebarMenuButton>
@@ -60,7 +60,7 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter>
         {me && (
-          <div className='text-muted-foreground px-2 text-xs group-data-[collapsible=icon]:hidden'>
+          <div className='text-muted-foreground border-border/70 mb-1 border-t px-2 pt-3 text-xs group-data-[collapsible=icon]:hidden'>
             <span className='text-foreground block truncate font-medium'>{me.name}</span>
             {me.tenantId || me.role !== 'admin' ? ROLE_LABEL[me.role] : 'Super admin'}
             {me.tenantName && <span className='block truncate'>{me.tenantName}</span>}

@@ -29,8 +29,8 @@ export function AppHeader() {
     }
   }
   return (
-    <header className='bg-background sticky top-0 z-10 flex h-(--header-height) shrink-0 items-center gap-2 rounded-t-xl border-b px-4 lg:px-6'>
-      <SidebarTrigger className='-ms-1' />
+    <header className='bg-background/95 sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b px-4 backdrop-blur-sm lg:px-6'>
+      <SidebarTrigger aria-label='Mở thanh điều hướng' className='-ms-1' />
       <Separator orientation='vertical' className='me-1 h-4' />
       <Breadcrumb>
         <BreadcrumbList>
@@ -58,7 +58,9 @@ export function AppHeader() {
         </BreadcrumbList>
       </Breadcrumb>
       <div className='flex-1' />
-      <ThemeModeToggle />
+      <div className='flex items-center gap-1'>
+        <ThemeModeToggle />
+      </div>
     </header>
   );
 }

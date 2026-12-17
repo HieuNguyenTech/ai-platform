@@ -211,7 +211,7 @@ function Attention({ data, slug }: { data: AnalyticsOverview; slug: string }) {
         <li
           key={x.text}
           className={cn(
-            'flex items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm',
+            'flex items-center justify-between gap-3 rounded-[var(--console-radius-card)] px-4 py-3 text-sm',
             TONE_SOFT[x.tone]
           )}
         >
@@ -377,7 +377,7 @@ export function AnalyticsView() {
       </div>
 
       {/* Chỉ số vận hành: ít xem hơn nên gom vào một dải gọn. */}
-      <dl className='bg-card grid grid-cols-2 gap-4 rounded-xl border px-5 py-4 xl:grid-cols-4'>
+      <dl className='bg-card grid grid-cols-2 gap-4 rounded-[var(--console-radius-card)] border px-5 py-4 xl:grid-cols-4'>
         {[
           {
             label: 'Tỉ lệ lỗi',

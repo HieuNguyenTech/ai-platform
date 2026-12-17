@@ -159,7 +159,7 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
   return (
     <form onSubmit={submit} onInput={() => setDirty(true)} className={cn('grid gap-4', hidden && 'hidden')}>
           {/* keepMounted: ô ở tab đang ẩn vẫn nằm trong form để FormData đọc được */}
-          <TabsContent value='connect' keepMounted className='bg-card grid gap-6 rounded-xl border p-5'>
+          <TabsContent value='connect' keepMounted className='bg-card grid gap-6 rounded-[var(--console-radius-card)] border p-5'>
             {!settings.difyConfigured && (
               <Alert variant='destructive'>
                 <Icons.warning />
@@ -244,7 +244,7 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
             </Section>
           </TabsContent>
 
-          <TabsContent value='look' keepMounted className='bg-card grid gap-6 rounded-xl border p-5'>
+          <TabsContent value='look' keepMounted className='bg-card grid gap-6 rounded-[var(--console-radius-card)] border p-5'>
             <WidgetPreview title={shownTitle} subtitle={subtitle || DEFAULT_SUBTITLE} avatarUrl={avatarUrl} color={color} />
 
             <Section title='Nhận diện bot'>
@@ -297,7 +297,7 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
             </Section>
           </TabsContent>
 
-          <TabsContent value='limits' keepMounted className='bg-card grid gap-6 rounded-xl border p-5'>
+          <TabsContent value='limits' keepMounted className='bg-card grid gap-6 rounded-[var(--console-radius-card)] border p-5'>
             <Section title='Dung lượng dữ liệu' description='Tính theo mức chiếm DB thực tế (bài, đoạn, vector) của các bài chatbot này đọc. Hết hạn mức thì các nguồn liên quan không nhận thêm bài.'>
               <p className='text-sm'>
                 Đang dùng <span className='font-medium'>{formatBytes(settings.usedBytes ?? 0)}</span>
@@ -319,7 +319,7 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
             </Section>
           </TabsContent>
 
-          <TabsContent value='embed' keepMounted className='bg-card grid gap-6 rounded-xl border p-5'>
+          <TabsContent value='embed' keepMounted className='bg-card grid gap-6 rounded-[var(--console-radius-card)] border p-5'>
             {settings.embedSnippet ? (
               <>
                 <CopyField

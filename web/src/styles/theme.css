@@ -23,6 +23,15 @@
 
   --radius: 0.625rem;
 
+  /* GST Console design tokens */
+  --console-content-max: 90rem;
+  --console-page-padding: 1.5rem;
+  --console-section-gap: 1.5rem;
+  --console-card-padding: 1.25rem;
+  --console-control-height: 2.25rem;
+  --console-radius-control: 0.5rem;
+  --console-radius-card: 0.75rem;
+
   /* Nền trung tính (zinc), giống theme mặc định của shadcn. */
   --background: oklch(1 0 0);
   --foreground: oklch(0.141 0.005 285.823);
@@ -162,4 +171,10 @@
 
 body {
   @apply overscroll-none;
+}
+
+@utility console-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--console-section-gap);
 }

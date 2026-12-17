@@ -80,7 +80,7 @@ export function DirectChatPanel({ slug, settings }: { slug: string; settings?: C
   const bubble = 'max-w-[82%] rounded-[18px] px-3.5 py-2.5 text-sm whitespace-pre-wrap shadow-sm';
 
   return (
-    <div className='bg-background ring-border flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl shadow-lg ring-1'>
+    <div className='bg-background ring-border flex h-full min-h-[420px] flex-col overflow-hidden rounded-[var(--console-radius-panel)] shadow-sm ring-1'>
       <div className='flex shrink-0 items-center gap-3 px-4 py-3 text-white' style={{ background: color }}>
         {w?.avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
