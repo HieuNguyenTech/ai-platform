@@ -19,6 +19,7 @@ import { Icons } from '@/components/icons';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useListParams } from '@/hooks/use-list-params';
+import { useMe } from '@/hooks/use-me';
 import {
   api,
   type Collection,
@@ -41,6 +42,7 @@ const TABS: { value: TrainingItem['status']; label: string }[] = [
 /** Hàng đợi huấn luyện bot: câu hỏi bot trả lời chưa tốt, nguyên nhân dự đoán và cách xử lý. */
 export default function TrainingPage() {
   const qc = useQueryClient();
+  const me = useMe().data;
   // Mới nhất trước: câu cần xử lý theo lần hỏi gần nhất, lịch sử theo thời điểm xử lý.
   const list = useListParams({
     filterKeys: ['slug', 'cause', 'source', 'status'],
@@ -102,7 +104,7 @@ export default function TrainingPage() {
         title='Huấn luyện bot'
         description='Câu hỏi bot trả lời chưa tốt, thu thập từ đánh giá, lỗi và log tra cứu, gom theo nguyên nhân dự đoán'
         actions={
-          <LoadingButton
+          me && !me.tenantId && <LoadingButton
             loading={collect.isPending}
             loadingLabel='Đang quét log'
             onClick={() => collect.mutate()}

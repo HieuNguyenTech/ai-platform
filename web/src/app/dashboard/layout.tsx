@@ -2,12 +2,15 @@ import { cookies } from 'next/headers';
 import { AppHeader } from '@/components/admin/app-header';
 import { AppSidebar } from '@/components/admin/app-sidebar';
 import { ConfirmProvider } from '@/components/admin/confirm';
+import { QueryProvider } from '@/components/admin/query-provider';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const defaultOpen = (await cookies()).get('sidebar_state')?.value !== 'false';
+  // QueryProvider đặt ở đây (không ở layout gốc) để đăng xuất là bỏ hết cache của tài khoản cũ.
   return (
+    <QueryProvider>
     <TooltipProvider>
       <ConfirmProvider>
         <SidebarProvider defaultOpen={defaultOpen}>
@@ -19,5 +22,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </SidebarProvider>
       </ConfirmProvider>
     </TooltipProvider>
+    </QueryProvider>
   );
 }
