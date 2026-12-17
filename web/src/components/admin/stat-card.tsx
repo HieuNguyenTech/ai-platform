@@ -12,8 +12,11 @@ export function StatCard({
   hint,
   tone = 'neutral',
   loading,
-  className
+  className,
+  children
 }: {
+  /** Phần trực quan thêm dưới số liệu (thanh tỉ lệ...). */
+  children?: React.ReactNode;
   label: string;
   value: React.ReactNode;
   hint?: React.ReactNode;
@@ -30,7 +33,8 @@ export function StatCard({
         <span className='truncate'>{label}</span>
       </p>
       {loading ? <Skeleton className='mt-1 h-8 w-20' /> : <p className='text-2xl font-medium tabular-nums'>{value}</p>}
-      {hint && <p className={cn('truncate text-xs', tone === 'danger' ? TONE_TEXT.danger : 'text-muted-foreground')}>{hint}</p>}
+      {children}
+      {hint && <p className={cn('line-clamp-2 text-xs', tone === 'danger' ? TONE_TEXT.danger : 'text-muted-foreground')}>{hint}</p>}
     </Card>
   );
 }
