@@ -12,7 +12,7 @@ import { StatCard } from '@/components/admin/stat-card';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { AnalyticsView } from '@/components/admin/analytics-view';
+import { BotOverview } from '@/components/admin/bot-overview';
 import { useMe } from '@/hooks/use-me';
 import {
   api,
@@ -425,7 +425,7 @@ function PlatformOverview() {
   );
 }
 
-/** Tài khoản doanh nghiệp không có quyền xem trạng thái máy chủ, nên trang chủ của họ là thống kê chatbot. */
+/** Tài khoản doanh nghiệp không có quyền xem trạng thái máy chủ, nên trang chủ của họ chỉ tập trung vào bot. */
 export default function OverviewPage() {
   const me = useMe();
   if (me.isLoading) return null;
@@ -435,9 +435,9 @@ export default function OverviewPage() {
         <PageHeader
           icon={Icons.chart}
           title='Tổng quan'
-          description='Hoạt động chatbot của doanh nghiệp bạn.'
+          description='Bot trả lời mỗi ngày ra sao và tốn bao nhiêu.'
         />
-        <AnalyticsView />
+        <BotOverview />
       </>
     );
   }

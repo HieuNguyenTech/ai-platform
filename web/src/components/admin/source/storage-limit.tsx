@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
+import { useMe } from '@/hooks/use-me';
 import { api } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
 
@@ -21,6 +22,7 @@ export function StorageLimit({
   limit: number | null;
 }) {
   const qc = useQueryClient();
+  const me = useMe().data;
   const [mb, setMb] = useState(limit ? String(Math.round(limit / 1048576)) : '');
   const save = useMutation({
     mutationFn: () =>
@@ -48,7 +50,7 @@ export function StorageLimit({
           thêm bài.
         </span>
       </div>
-      <div className='flex items-center gap-2'>
+      {me && !me.tenantId && <div className='flex items-center gap-2'>
         <Input
           className='w-28'
           type='number'
@@ -60,7 +62,7 @@ export function StorageLimit({
         <Button variant='outline' disabled={save.isPending} onClick={() => save.mutate()}>
           Lưu giới hạn
         </Button>
-      </div>
+      </div>}
     </Card>
   );
 }

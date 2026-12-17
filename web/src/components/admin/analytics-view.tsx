@@ -17,7 +17,7 @@ import { formatDuration, formatNumber, formatRelative } from '@/lib/format';
 import { TONE_SOFT } from '@/lib/tone';
 import { cn } from '@/lib/utils';
 
-const CAUSE_LABEL: Record<string, string> = {
+export const CAUSE_LABEL: Record<string, string> = {
   no_knowledge: 'Thiếu kiến thức',
   weak_match: 'Kiến thức khớp yếu',
   bad_answer: 'Trả lời chưa tốt',
@@ -30,7 +30,7 @@ const pct = (v: number | null | undefined) =>
   v == null ? '—' : `${(v * 100).toFixed(v < 0.1 && v > 0 ? 1 : 0)}%`;
 
 /** So với kỳ trước: "+12%" / "-5%". `lowerIsBetter` đảo màu cho các chỉ số mà giảm là tốt. */
-function Delta({
+export function Delta({
   now,
   before,
   lowerIsBetter
@@ -89,7 +89,7 @@ type MetricKey = (typeof METRICS)[number]['key'];
 const shortDate = (v: string) => `${v.slice(8, 10)}/${v.slice(5, 7)}`;
 
 /** Mỗi lần chỉ vẽ một chỉ số để giá trị nhỏ (lỗi, không hữu ích) không bị chìm dưới tổng tin nhắn. */
-function DailyChart({ data, metric }: { data: AnalyticsOverview['daily']; metric: MetricKey }) {
+export function DailyChart({ data, metric }: { data: AnalyticsOverview['daily']; metric: MetricKey }) {
   const m = METRICS.find((x) => x.key === metric)!;
   if (!data.some((d) => d[metric] > 0)) {
     return (
@@ -171,7 +171,7 @@ function RankRow({
 }
 
 /** Những việc cần xử lý ngay, mỗi mục dẫn tới trang giải quyết được nó. */
-function Attention({ data, slug }: { data: AnalyticsOverview; slug: string }) {
+export function Attention({ data, slug }: { data: AnalyticsOverview; slug: string }) {
   const query = slug ? `?slug=${encodeURIComponent(slug)}` : '';
   const dropped = data.evaluation.filter(
     (e) => e.rate != null && e.previousRate != null && e.rate < e.previousRate - 0.005
