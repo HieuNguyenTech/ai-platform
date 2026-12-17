@@ -68,6 +68,7 @@ export type WidgetConfig = {
   subtitle?: string;
   avatarUrl?: string;
   suggestions?: string[];
+  followUps?: boolean;
   greeting?: string;
   placeholder?: string;
   color?: string;
@@ -327,10 +328,22 @@ export type AnalyticsOverview = {
   previous: Totals;
   unanswered: { total: number; unanswered: number; rate: number | null };
   unansweredPrevious: { total: number; unanswered: number; rate: number | null };
-  daily: { date: string; messages: number; conversations: number; tokens: number; errors: number; unhelpful: number }[];
+  daily: { date: string; messages: number; conversations: number; tokens: number; promptTokens: number; completionTokens: number; errors: number; unhelpful: number }[];
   topQuestions: { query: string; count: number; unhelpful: number; lastAt: string }[];
   bots: { slug: string; name: string; messages: number; errors: number; tokens: number; helpful: number; unhelpful: number }[];
   training: { open: number; byCause: { cause: string; items: number; occurrences: number }[] };
   evaluation: { slug: string; name: string; label: string | null; passed: number; total: number; rate: number | null; previousRate: number | null; startedAt: string }[];
   tools: { name: string; calls: number; errors: number; avgLatencyMs: number }[];
+};
+
+export type SuggestedQuestion = {
+  id: number;
+  question: string;
+  origin: 'auto' | 'manual';
+  status: 'active' | 'hidden';
+  answerQuote: string | null;
+  articleId: number;
+  articleTitle: string;
+  sourceId: string;
+  createdAt: string;
 };

@@ -17,6 +17,8 @@ export interface WidgetConfig {
   greeting?: string;
   /** Câu hỏi gợi ý hiện khi chưa có tin nhắn (tối đa 6). */
   suggestions?: string[];
+  /** Hiện câu hỏi gợi ý (soạn sẵn từ tài liệu) sau mỗi câu trả lời. */
+  followUps?: boolean;
   placeholder?: string;
   color?: string;
   position?: 'right' | 'left';
@@ -112,6 +114,7 @@ function parseWidget(input: unknown): WidgetConfig {
     subtitle: str('subtitle', 120),
     avatarUrl,
     suggestions,
+    followUps: w.followUps === true || undefined,
     greeting: str('greeting', 500),
     placeholder: str('placeholder', 120),
     color,

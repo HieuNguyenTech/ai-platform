@@ -20,6 +20,7 @@ export interface SearchHit {
   language: string;
   category: string | null;
   updatedAt: Date | null;
+  chunkHash: string | null;
 }
 
 @Injectable()
@@ -66,7 +67,7 @@ export class SearchService {
             AND c.tsv @@ to_tsquery('simple', immutable_unaccent($7))
           ORDER BY ts_rank(c.tsv, to_tsquery('simple', immutable_unaccent($7))) DESC LIMIT ${CANDIDATES}
        )
-       SELECT c.article_id, c.heading, c.content, a.title, a.language, a.category, a.metadata, a.source_updated_at,
+       SELECT c.article_id, c.embed_hash, c.heading, c.content, a.title, a.language, a.category, a.metadata, a.source_updated_at,
               1 - (c.embedding <=> $1::vector) AS similarity,
               COALESCE(1.0/(${RRF_K}+v.rnk),0) + $10::float8 * COALESCE(1.0/(${RRF_K}+k.rnk),0) AS score
          FROM (SELECT id FROM v UNION SELECT id FROM k) ids
@@ -90,6 +91,7 @@ export class SearchService {
       language: r.language,
       category: r.category,
       updatedAt: r.source_updated_at,
+      chunkHash: r.embed_hash,
     }));
   }
 }

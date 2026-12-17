@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { useConfirm } from '@/components/admin/confirm';
 import { FormField, splitList } from '@/components/admin/form-field';
 import { PageHeader } from '@/components/admin/page-header';
+import { QuestionTable } from '@/components/admin/question-table';
 import { Section } from '@/components/admin/section';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
@@ -308,6 +309,10 @@ export default function ArticlePage({ params }: { params: Promise<{ id: string; 
                 <Icons.edit />
                 Sửa nội dung bài
               </TabsTrigger>
+              <TabsTrigger value='questions'>
+                <Icons.sparkles />
+                Câu hỏi gợi ý
+              </TabsTrigger>
             </TabsList>
             <TabsContent value='chunks'>
               <Section
@@ -336,6 +341,9 @@ export default function ArticlePage({ params }: { params: Promise<{ id: string; 
                   <p className='text-muted-foreground py-6 text-center text-sm'>Chưa có đoạn nào.</p>
                 )}
               </Section>
+            </TabsContent>
+            <TabsContent value='questions'>
+              <QuestionTable articleId={a.id} />
             </TabsContent>
             <TabsContent value='content'>
               {a.status === 'deleted' ? (
