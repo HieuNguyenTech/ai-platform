@@ -13,14 +13,22 @@ export interface Generated {
 
 const MIN_CHUNK_CHARS = 120;
 const GROUP_CHARS = 6000;
-const PER_CHUNK = 3;
+const PER_CHUNK = 2;
+/** Câu tự sinh dài hơn mức này bị loại (prompt yêu cầu 60, chừa biên cho tên giống dài). */
+const MAX_AUTO_CHARS = 70;
 export const MAX_QUESTION_CHARS = 160;
 
-export const QUESTION_SYSTEM = `Bạn soạn câu hỏi gợi ý cho chatbot từ các đoạn tài liệu được đánh số.
-Với mỗi đoạn, viết tối đa ${PER_CHUNK} câu hỏi mà người dùng thật hay hỏi và CHÍNH đoạn đó trả lời được.
-Câu hỏi phải tự hiểu được khi đứng một mình (nêu rõ tên đối tượng, không viết "nó", "giống này", "tài liệu trên"), cùng ngôn ngữ với tài liệu, không trùng nhau.
-"quote" là một câu hoặc cụm chép NGUYÊN VĂN từ đoạn đó, chứa câu trả lời.
-Đoạn không có gì đáng hỏi thì bỏ qua.
+export const QUESTION_SYSTEM = `Bạn soạn câu hỏi gợi ý để người dùng bấm vào khi đang chat, từ các đoạn tài liệu được đánh số.
+Viết như một người dùng bình thường (ví dụ nông dân) gõ trên điện thoại: ngắn, đi thẳng vào việc họ cần làm hoặc cần biết.
+Quy tắc:
+- Tối đa 60 ký tự, chỉ hỏi MỘT ý. Không ghép hai câu hỏi bằng "và".
+- Chỉ nêu tên đối tượng (giống, bệnh, cây trồng) khi thiếu nó thì câu khó hiểu. Không nhồi địa phương, mùa vụ, đơn vị, phương pháp nếu không cần.
+- Không viết kiểu đề thi ("được thực hiện như thế nào", "được quy định ra sao", "gồm những gì").
+- KHÔNG hỏi về: fanpage, website, liên hệ, quảng cáo, giới thiệu công ty, công cụ tra cứu, lời dặn dành cho đại lý hay nhân viên, phản hồi khen sản phẩm, chi tiết chỉ người đã đọc bài mới biết để hỏi.
+- "quote" là câu hoặc cụm chép NGUYÊN VĂN từ đoạn đó và TRẢ LỜI ĐÚNG câu hỏi.
+Mỗi đoạn tối đa ${PER_CHUNK} câu, chọn câu đáng hỏi nhất; không có gì đáng hỏi thì bỏ qua đoạn đó. Thà ít mà đúng.
+Ví dụ tốt: "Lúa bị khô vằn thì xử lý sao?", "Ngâm giống lúa lai bao lâu?"
+Ví dụ xấu: "Lượng phân bón lót super lân cho lúa lai canh tác ở phía Bắc trong vụ Xuân là bao nhiêu cho mỗi sào?"
 Chỉ trả về một mảng JSON, không thêm chữ nào khác:
 [{"chunk":1,"question":"...","quote":"..."}]`;
 
@@ -65,7 +73,7 @@ export function parseQuestions(text: string, group: Chunk[]): Generated[] {
     if (!chunk || typeof x.question !== 'string' || typeof x.quote !== 'string') continue;
     const question = x.question.trim();
     const quote = normalize(x.quote);
-    if (!question || question.length > MAX_QUESTION_CHARS || !quote || !normalize(chunk.content).includes(quote)) continue;
+    if (!question || question.length > MAX_AUTO_CHARS || !quote || !normalize(chunk.content).includes(quote)) continue;
     if ((count.get(i) ?? 0) >= PER_CHUNK) continue;
     count.set(i, (count.get(i) ?? 0) + 1);
     out.push({ chunkHash: chunk.hash, question, quote: x.quote.trim() });
