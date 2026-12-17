@@ -230,8 +230,10 @@
       '.send:hover{transform:scale(1.05)}.send:active{transform:scale(.94)}' +
       '.send:disabled{background:color-mix(in srgb,var(--muted) 35%,transparent);box-shadow:none;color:#fff;cursor:default;transform:none}' +
       '.send.stop{background:var(--text);color:#fff}' +
-      '.foot{display:flex;justify-content:space-between;align-items:center;margin-top:7px;padding:0 4px;font-size:11px;color:var(--muted)}' +
+      '.foot{position:relative;display:flex;justify-content:center;align-items:center;margin-top:7px;padding:0 4px;font-size:11px;color:var(--muted)}' +
       '.foot b{font-weight:600;color:var(--text)}' +
+      '.foot a{color:inherit;text-decoration:none}.foot a:hover{text-decoration:underline}' +
+      '.foot .count{position:absolute;right:4px}' +
       '.foot .count.over{color:#dc2626;font-weight:600}' +
       '.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}' +
       /* điện thoại: toàn màn hình */
@@ -250,7 +252,7 @@
       '<div class="list" role="log" aria-live="polite" aria-relevant="additions"></div>' +
       '<form class="composer"><label class="box"><span class="sr">Câu hỏi</span><textarea rows="1" maxlength="2000"></textarea>' +
       '<button class="send" type="submit" aria-label="Gửi" disabled>' + ICON.send + '</button></label>' +
-      '<div class="foot"><span>Hỗ trợ bởi <b>GST AI</b></span><span class="count"></span></div></form>' +
+      '<div class="foot"><span>Hỗ trợ bởi <a href="https://goldseedtech.vn/" target="_blank" rel="noopener noreferrer"><b>GST AI</b></a></span><span class="count"></span></div></form>' +
       '</section>';
 
     host.setAttribute('data-theme', /^(dark|auto)$/.test(THEME) ? THEME : 'light');
@@ -402,7 +404,6 @@
     $('.reset').onclick = function () {
       if (busy) controller && controller.abort();
       if (!history.length) return;
-      if (!confirm('Bắt đầu cuộc trò chuyện mới? Nội dung hiện tại sẽ bị xóa khỏi khung chat.')) return;
       history = [];
       save();
       store.set(CONV_KEY, null);
