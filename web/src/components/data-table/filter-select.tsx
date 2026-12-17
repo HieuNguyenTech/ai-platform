@@ -19,7 +19,7 @@ export function FilterSelect({
   const all = [{ value: ALL, label }, ...items];
   return (
     <Select items={all} value={value ?? ALL} onValueChange={(next) => onChange(!next || next === ALL ? null : String(next))}>
-      <SelectTrigger aria-label={label} className='min-w-40 data-[size=default]:h-9'>
+      <SelectTrigger aria-label={label} className='min-w-40 rounded-[var(--console-radius-control)] data-[size=default]:h-9'>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

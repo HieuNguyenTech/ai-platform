@@ -30,7 +30,7 @@ function RulesSummary({ rules }: { rules: CollectionRules }) {
   return (
     <div className='flex flex-wrap gap-1'>
       {parts.map((f) => (
-        <span key={f.key} className='bg-muted rounded-md px-1.5 py-0.5 text-xs'>
+        <span key={f.key} className='bg-muted rounded-[var(--console-radius-control)] px-1.5 py-0.5 text-xs'>
           <span className='text-muted-foreground'>{f.label}:</span> {rules[f.key]!.join(', ')}
         </span>
       ))}

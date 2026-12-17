@@ -11,7 +11,7 @@ import { login, setup, type LoginState } from './actions';
 export function LoginForm({ next, needsSetup }: { next?: string; needsSetup?: boolean }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(needsSetup ? setup : login, {});
   return (
-    <div className='grid w-full max-w-sm gap-6'>
+    <div className='grid min-w-0 w-[calc(100vw-3rem)] max-w-sm gap-6'>
       <div className='grid gap-2'>
         <div className='bg-foreground text-background flex size-10 items-center justify-center rounded-lg font-medium lg:hidden'>G</div>
         <h1 className='text-2xl font-medium'>{needsSetup ? 'Tạo tài khoản quản trị' : 'Đăng nhập'}</h1>

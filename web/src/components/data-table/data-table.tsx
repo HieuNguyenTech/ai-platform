@@ -75,7 +75,7 @@ export function DataTable<T>({
   return (
     <div data-slot='data-table' className='flex flex-col gap-4'>
       {showToolbar && (
-        <div className='flex w-full flex-wrap items-start justify-between gap-2 p-1'>
+        <div className='flex w-full flex-wrap items-start justify-between gap-3'>
           <div className='flex flex-1 flex-wrap items-center gap-2'>
             {list && searchPlaceholder !== undefined && <SearchInput list={list} placeholder={searchPlaceholder} />}
             {filters}
@@ -93,11 +93,11 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div className='overflow-hidden rounded-lg border'>
+      <div className='overflow-hidden rounded-[var(--console-radius-card)] border border-border/80'>
         <div className='max-h-[70vh] overflow-auto'>
-          <Table>
-            <TableHeader className='bg-muted sticky top-0 z-10'>
-              <TableRow className='hover:bg-muted'>
+          <Table className='min-w-[40rem]'>
+            <TableHeader className='bg-muted/60 sticky top-0 z-10'>
+              <TableRow className='hover:bg-muted/60'>
                 {visible.map((c) => (
                   <TableHead key={c.id} className={cn('h-10 first:ps-4 last:pe-4', c.align === 'right' && 'text-right', c.className)}>
                     <ColumnHeader column={c} list={list} onHide={() => setHidden((h) => ({ ...h, [c.id]: true }))} />
@@ -134,7 +134,7 @@ export function DataTable<T>({
                     {visible.map((c) => (
                       <TableCell
                         key={c.id}
-                        className={cn('py-3 first:ps-4 last:pe-4', c.align === 'right' && 'text-right tabular-nums', c.className)}
+                        className={cn('h-12 py-2.5 first:ps-4 last:pe-4', c.align === 'right' && 'text-right tabular-nums', c.className)}
                       >
                         {c.cell(row)}
                       </TableCell>
@@ -173,7 +173,7 @@ function SearchInput({ list, placeholder }: { list: ListApi; placeholder: string
   return (
     <div className='relative'>
       <Icons.search className='text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2' />
-      <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder={placeholder} className='h-9 w-44 ps-8 lg:w-64' />
+      <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder={placeholder} className='h-9 w-full min-w-56 ps-8 sm:w-56 lg:w-64' />
     </div>
   );
 }

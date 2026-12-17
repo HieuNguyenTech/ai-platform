@@ -18,9 +18,9 @@ export function Section({
   className?: string;
 }) {
   return (
-    <Card className={cn(flush && 'gap-0 pb-0', className)}>
+    <Card className={cn('shadow-none', flush && 'gap-0 pb-0', className)}>
       {(title || description || action) && (
-        <CardHeader className={cn(flush && 'border-b pb-4')}>
+          <CardHeader className={cn('gap-1.5', flush && 'border-b pb-4')}>
           {title && <CardTitle>{title}</CardTitle>}
           {description && <CardDescription>{description}</CardDescription>}
           {action && <CardAction>{action}</CardAction>}

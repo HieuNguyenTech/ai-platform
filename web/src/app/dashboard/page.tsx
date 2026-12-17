@@ -50,14 +50,14 @@ function GettingStarted({
           <li
             key={s.title}
             className={cn(
-              'flex flex-col gap-3 rounded-lg border p-4',
+              'flex min-h-40 flex-col gap-3 rounded-[var(--console-radius-card)] border p-4',
               i === next ? 'border-foreground/30 bg-muted/40' : 'bg-background'
             )}
           >
             <div className='flex items-center gap-2'>
               <span
                 className={cn(
-                  'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium',
+                  'flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-medium',
                   s.done
                     ? 'bg-success text-background'
                     : i === next
@@ -76,6 +76,7 @@ function GettingStarted({
               <Button
                 size='sm'
                 variant={i === next ? 'default' : 'outline'}
+                className='mt-auto w-full justify-between'
                 nativeButton={false}
                 render={<Link href={s.href} />}
               >
@@ -115,7 +116,7 @@ function PipelineCard({
   return (
     <Section title='Bài viết' description='Tiến độ chia đoạn và tạo embedding' action={action}>
       <div className='flex flex-col gap-4'>
-        <p className='text-4xl font-medium tabular-nums'>
+        <p className='text-4xl font-medium tracking-tight tabular-nums'>
           {loading ? '—' : total ? `${Math.floor((indexed / total) * 100)}%` : '0%'}
           <span className='text-muted-foreground ms-2 text-base'>
             đã xử lý · {loading ? '—' : `${formatNumber(indexed)} / ${formatNumber(total)} bài`}
@@ -297,7 +298,7 @@ function PlatformOverview() {
         total={sum(d?.articles)}
       />
 
-      <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
+      <div className='grid gap-3 sm:grid-cols-2 xl:grid-cols-4'>
         <StatCard
           label='Job trong hàng đợi'
           value={formatNumber(sum(d?.jobs, 'pending', 'processing'))}

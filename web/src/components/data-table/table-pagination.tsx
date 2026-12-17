@@ -42,7 +42,7 @@ export function TablePagination({
   const to = Math.min(page * pageSize, totalItems);
 
   return (
-    <nav data-slot='table-pagination' className={cn('flex w-full flex-wrap items-center justify-between gap-3 p-1', className)}>
+    <nav data-slot='table-pagination' className={cn('flex w-full flex-wrap items-center justify-between gap-3 pt-1', className)}>
       <div className='flex flex-wrap items-center gap-3 text-sm'>
         <span id={labelId} className='text-muted-foreground whitespace-nowrap'>
           Số dòng mỗi trang

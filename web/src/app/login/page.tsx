@@ -23,7 +23,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { next } = await searchParams;
   const setup = await needsSetup();
   return (
-    <main className='grid min-h-dvh lg:grid-cols-2'>
+    <main className='grid min-h-dvh min-w-0 grid-cols-1 lg:grid-cols-2'>
       <section className='bg-foreground text-background relative hidden flex-col justify-between overflow-hidden p-10 lg:flex'>
         <div className='flex items-center gap-2 text-lg font-medium'>
           GST AI Platform
@@ -43,7 +43,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <p className='text-xs opacity-70'>Trang quản trị nội bộ</p>
       </section>
-      <section className='flex items-center justify-center p-6'>
+      <section className='flex min-w-0 w-full basis-0 items-center justify-center overflow-hidden p-6'>
         <LoginForm next={next} needsSetup={setup} />
       </section>
     </main>

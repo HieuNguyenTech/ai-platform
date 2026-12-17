@@ -14,7 +14,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <AppSidebar />
           <SidebarInset>
             <AppHeader />
-            <main className='mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8'>{children}</main>
+            <main className='console-stack mx-auto flex w-full max-w-[var(--console-content-max)] flex-1 px-4 py-5 md:px-6 md:py-6 lg:px-8 lg:py-8'>{children}</main>
           </SidebarInset>
         </SidebarProvider>
       </ConfirmProvider>

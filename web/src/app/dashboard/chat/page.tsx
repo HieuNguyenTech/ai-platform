@@ -116,7 +116,7 @@ function TurnView({ t, highlight, label }: { t: Turn; highlight?: boolean; label
   return (
     <div
       ref={ref}
-      className={`grid gap-2 rounded-lg p-2 ${highlight ? 'ring-primary bg-primary/5 ring-2' : ''}`}
+      className={`grid gap-2 rounded-[var(--console-radius-card)] p-2 ${highlight ? 'ring-primary bg-primary/5 ring-2' : ''}`}
     >
       <div className='bg-primary text-primary-foreground ml-auto max-w-[85%] rounded-2xl rounded-br-sm px-3.5 py-2 text-sm whitespace-pre-wrap'>
         {t.query}
@@ -289,7 +289,7 @@ export default function ChatLogPage() {
       </div>
 
       {list.filters.conversationId && (
-        <div className='bg-muted flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm'>
+        <div className='bg-muted flex flex-wrap items-center gap-2 rounded-[var(--console-radius-card)] px-3 py-2 text-sm'>
           <span>Đang xem các tin của cuộc trò chuyện</span>
           <ConvChip id={list.filters.conversationId} />
           <button

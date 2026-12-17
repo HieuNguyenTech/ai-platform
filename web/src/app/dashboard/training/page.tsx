@@ -148,7 +148,7 @@ export default function TrainingPage() {
                 onClick={() => list.set({ cause: active ? null : c })}
                 aria-pressed={active}
                 className={cn(
-                  'bg-card hover:bg-muted/50 grid gap-1 rounded-xl border px-4 py-3 text-left transition-colors',
+                  'bg-card hover:bg-muted/50 grid gap-1 rounded-[var(--console-radius-card)] border px-4 py-3 text-left transition-colors',
                   active && 'border-foreground/40 bg-muted/60'
                 )}
               >
