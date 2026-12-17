@@ -68,6 +68,7 @@ export type WidgetConfig = {
   subtitle?: string;
   avatarUrl?: string;
   suggestions?: string[];
+  followUps?: boolean;
   greeting?: string;
   placeholder?: string;
   color?: string;
@@ -333,4 +334,16 @@ export type AnalyticsOverview = {
   training: { open: number; byCause: { cause: string; items: number; occurrences: number }[] };
   evaluation: { slug: string; name: string; label: string | null; passed: number; total: number; rate: number | null; previousRate: number | null; startedAt: string }[];
   tools: { name: string; calls: number; errors: number; avgLatencyMs: number }[];
+};
+
+export type SuggestedQuestion = {
+  id: number;
+  question: string;
+  origin: 'auto' | 'manual';
+  status: 'active' | 'hidden';
+  answerQuote: string | null;
+  articleId: number;
+  articleTitle: string;
+  sourceId: string;
+  createdAt: string;
 };

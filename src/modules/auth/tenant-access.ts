@@ -76,6 +76,16 @@ const RULES: { re: RegExp; check: Check }[] = [
   { re: /^evaluation\/cases\/([^/]+)$/, check: (m, c) => owned(c, `SELECT 1 FROM eval_cases e JOIN collections k ON k.slug=e.collection_slug WHERE e.id=$1 AND k.tenant_id=$2`, uuid(m[1])) },
   { re: /^evaluation\/runs$/, check: (_m, c) => (c.method === 'POST' ? needSlug(c, c.body.slug) : optSlug(c, c.query.slug)) },
   { re: /^evaluation\/runs\/([^/]+)$/, check: (m, c) => owned(c, `SELECT 1 FROM eval_runs e JOIN collections k ON k.slug=e.collection_slug WHERE e.id=$1 AND k.tenant_id=$2`, uuid(m[1])) },
+  // Câu hỏi gợi ý (danh sách lọc theo tenant ở service)
+  {
+    re: /^questions$/,
+    check: (_m, c) =>
+      c.method === 'POST'
+        ? owned(c, `SELECT 1 FROM articles a JOIN sources s ON s.source_id=a.source_id WHERE a.id=$1 AND s.tenant_id=$2`, Number(c.body.articleId) || 0)
+        : optSlug(c, c.query.slug),
+  },
+  { re: /^questions\/articles$/, check: allow },
+  { re: /^questions\/(\d+)$/, check: (m, c) => owned(c, `SELECT 1 FROM suggested_questions q JOIN articles a ON a.id=q.article_id JOIN sources s ON s.source_id=a.source_id WHERE q.id=$1 AND s.tenant_id=$2`, m[1]) },
   // Bộ nhớ
   { re: /^memory\/settings$/, check: allow },
   { re: /^memory\/(settings|fields)\/([^/]+)$/, check: (m, c) => ownsSlug(c, m[2]) },

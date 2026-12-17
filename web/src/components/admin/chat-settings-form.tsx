@@ -96,6 +96,7 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
   const confirm = useConfirm();
   const w = settings.widget;
   const [enabled, setEnabled] = useState(settings.chatEnabled);
+  const [followUps, setFollowUps] = useState(!!w.followUps);
   const [color, setColor] = useState(w.color ?? DEFAULT_COLOR);
   const [avatarUrl, setAvatarUrl] = useState(w.avatarUrl ?? '');
   const [title, setTitle] = useState(w.title ?? '');
@@ -148,6 +149,7 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
           .split('\n')
           .map((x) => x.trim())
           .filter(Boolean),
+        followUps,
         color,
         position: f.get('position') === 'left' ? 'left' : 'right'
       }
@@ -274,6 +276,13 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
                   placeholder={'Gieo mạ khi nào là tốt nhất?\nCách bón phân cho ngô?'}
                 />
               </FormField>
+              <Label className='hover:bg-muted/50 flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-4 font-normal transition-colors'>
+                <span className='grid gap-0.5'>
+                  <span className='font-medium'>Gợi ý sau mỗi câu trả lời</span>
+                  <span className='text-muted-foreground text-xs'>Câu hỏi liên quan soạn sẵn từ tài liệu. Quản lý ở trang Câu hỏi gợi ý.</span>
+                </span>
+                <Switch checked={followUps} onCheckedChange={(v) => { setFollowUps(v); setDirty(true); }} />
+              </Label>
               <FormField label='Chữ gợi ý trong ô nhập' htmlFor='placeholder'>
                 <Input id='placeholder' name='placeholder' defaultValue={w.placeholder} placeholder='Nhập câu hỏi…' />
               </FormField>

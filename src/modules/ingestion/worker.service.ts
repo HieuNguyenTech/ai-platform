@@ -151,6 +151,12 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
           WHERE id=$1`,
         [articleId, cfg.pipelineVersion],
       );
+      // Xếp hàng sinh câu hỏi gợi ý (module questions xử lý).
+      await c.query(
+        `INSERT INTO question_jobs (article_id) VALUES ($1)
+         ON CONFLICT (article_id) DO UPDATE SET status='pending', attempts=0, run_after=NOW()`,
+        [articleId],
+      );
     });
     invalidateContent();
   }

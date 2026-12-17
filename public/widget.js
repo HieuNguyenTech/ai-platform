@@ -365,6 +365,26 @@
       });
       list.appendChild(wrap);
     }
+    function removeFollowUps() {
+      var old = $('.chips.next');
+      if (old) old.remove();
+    }
+    function showFollowUps(items) {
+      removeFollowUps();
+      if (!items || !items.length) return;
+      var wrap = document.createElement('div');
+      wrap.className = 'chips next';
+      items.forEach(function (q) {
+        var c = document.createElement('button');
+        c.type = 'button';
+        c.className = 'chip';
+        c.textContent = q;
+        c.onclick = function () { submit(q); };
+        wrap.appendChild(c);
+      });
+      list.appendChild(wrap);
+      scroll(false);
+    }
     function renderAll() {
       list.innerHTML = '';
       if (!history.length) {
@@ -381,6 +401,8 @@
         if (m.role === 'bot') { addCopy(r, function () { return m.text; }); addFeedback(r, m); }
       });
       suggestions();
+      var last = history[history.length - 1];
+      if (cfg.followUps && last && last.role === 'bot') showFollowUps(last.next);
       scroll(true);
     }
     renderAll();
@@ -499,11 +521,12 @@
 
     function ask(text) {
       lastQuestion = text;
+      removeFollowUps();
       setBusy(true);
       controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       var r = row('bot', '<span class="typing" aria-label="Đang trả lời"><span></span><span></span><span></span></span>', null);
       var bubble = r.querySelector('.bubble');
-      var answer = '', failed = false, frame = 0, messageId = null;
+      var answer = '', failed = false, frame = 0, messageId = null, next = [];
 
       function paint() {
         frame = 0;
@@ -538,6 +561,7 @@
             if (type === 'start' || type === 'done') {
               if (data.conversationId) store.set(CONV_KEY, data.conversationId);
               if (data.messageId) messageId = data.messageId;
+              if (data.suggestions) next = data.suggestions;
             } else if (type === 'delta' || type === 'replace') {
               answer = type === 'delta' ? answer + (data.text || '') : data.text || '';
               if (!frame) frame = requestAnimationFrame(paint);
@@ -576,12 +600,13 @@
           bubble.classList.remove('cursor');
           if (answer) {
             bubble.innerHTML = md(answer);
-            var m = { role: 'bot', text: answer, ts: Date.now(), id: messageId };
+            var m = { role: 'bot', text: answer, ts: Date.now(), id: messageId, next: next };
             history.push(m);
             save();
             r.querySelector('.t').textContent = time(m.ts);
             addCopy(r, function () { return m.text; });
             addFeedback(r, m);
+            if (!failed) showFollowUps(next);
             if (!isOpen) badge.classList.add('on');
           } else if (!failed && r.isConnected) r.remove();
           setBusy(false);

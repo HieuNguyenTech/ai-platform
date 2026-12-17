@@ -44,6 +44,7 @@ class WidgetDto {
   @ApiPropertyOptional({ example: 'https://ai.gst.vn/media/<id>/file', description: 'Ảnh đại diện bot; bỏ trống = biểu tượng mặc định' }) avatarUrl?: string;
   @ApiPropertyOptional({ example: 'Xin chào! Tôi có thể giúp gì cho bạn?' }) greeting?: string;
   @ApiPropertyOptional({ type: [String], example: ['Gieo mạ khi nào?', 'Bón phân cho ngô thế nào?'] }) suggestions?: string[];
+  @ApiPropertyOptional({ description: 'Gợi ý câu hỏi liên quan sau mỗi câu trả lời' }) followUps?: boolean;
   @ApiPropertyOptional({ example: 'Nhập câu hỏi…' }) placeholder?: string;
   @ApiPropertyOptional({ example: '#16a34a' }) color?: string;
   @ApiPropertyOptional({ enum: ['right', 'left'] }) position?: 'right' | 'left';
@@ -152,6 +153,7 @@ export class ChatController {
         difyAppKey: rt.difyAppKey,
         systemPrompt: rt.systemPrompt,
         citationMinSimilarity: rt.citationMinSimilarity,
+        followUps: rt.widget.followUps,
         query: message,
         conversationId: typeof body.conversationId === 'string' ? body.conversationId : undefined,
         userRef: user,
@@ -172,7 +174,7 @@ export class ChatController {
       }
       if (last?.type === 'error') throw new HttpException(last.message, 502);
       const done = last as Extract<ChatEvent, { type: 'done' }>;
-      return reply.send({ answer, conversationId: done.conversationId, messageId: done.messageId, usage: done.usage, citations: done.citations });
+      return reply.send({ answer, conversationId: done.conversationId, messageId: done.messageId, usage: done.usage, citations: done.citations, suggestions: done.suggestions });
     }
 
     reply.hijack();
@@ -277,6 +279,7 @@ export class ChatAdminController {
         difyAppKey: rt.difyAppKey,
         systemPrompt: rt.systemPrompt,
         citationMinSimilarity: rt.citationMinSimilarity,
+        followUps: rt.widget.followUps,
         query: message,
         conversationId: typeof body.conversationId === 'string' ? body.conversationId : undefined,
         userRef: user,
@@ -291,7 +294,7 @@ export class ChatAdminController {
     }
     if (last?.type === 'error') throw new HttpException(last.message, 502);
     const done = last as Extract<ChatEvent, { type: 'done' }>;
-    return { answer, conversationId: done.conversationId, messageId: done.messageId, usage: done.usage, citations: done.citations };
+    return { answer, conversationId: done.conversationId, messageId: done.messageId, usage: done.usage, citations: done.citations, suggestions: done.suggestions };
   }
 
   @Get('chat/messages')

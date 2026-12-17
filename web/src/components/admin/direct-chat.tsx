@@ -24,7 +24,7 @@ function Linkified({ text }: { text: string }) {
 }
 
 type Citation = { articleId: number; title: string; url: string | null };
-type Msg = { role: 'user' | 'assistant' | 'error'; text: string; citations?: Citation[] };
+type Msg = { role: 'user' | 'assistant' | 'error'; text: string; citations?: Citation[]; next?: string[] };
 
 /**
  * Khung chat thử luôn mở trên trang chatbot. Gọi qua API admin nên không cần khóa công khai hay Origin.
@@ -56,12 +56,12 @@ export function DirectChatPanel({ slug, settings }: { slug: string; settings?: C
     setMessages((m) => [...m, { role: 'user', text: message }]);
     setLoading(true);
     try {
-      const r = await api<{ answer: string; conversationId: string; citations?: Citation[] }>(`collections/${encodeURIComponent(slug)}/chat/test`, {
+      const r = await api<{ answer: string; conversationId: string; citations?: Citation[]; suggestions?: string[] }>(`collections/${encodeURIComponent(slug)}/chat/test`, {
         method: 'POST',
         body: { message, conversationId }
       });
       setConversationId(r.conversationId);
-      setMessages((m) => [...m, { role: 'assistant', text: r.answer || '(không có câu trả lời)', citations: r.citations }]);
+      setMessages((m) => [...m, { role: 'assistant', text: r.answer || '(không có câu trả lời)', citations: r.citations, next: r.suggestions }]);
     } catch (e) {
       setMessages((m) => [...m, { role: 'error', text: e instanceof Error ? e.message : 'Không gửi được câu hỏi' }]);
     } finally {
@@ -166,6 +166,21 @@ export function DirectChatPanel({ slug, settings }: { slug: string; settings?: C
                   </div>
                 </div>
               )
+            )}
+            {!loading && !!messages.at(-1)?.next?.length && (
+              <div className='flex flex-wrap gap-2 pl-10'>
+                {messages.at(-1)!.next!.map((q) => (
+                  <button
+                    key={q}
+                    type='button'
+                    onClick={() => void send(q)}
+                    className='bg-background hover:bg-muted rounded-full px-3 py-1.5 text-left text-xs transition'
+                    style={{ color, boxShadow: `inset 0 0 0 1px ${color}` }}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
             )}
             {loading && (
               <div className='flex items-end gap-2'>
