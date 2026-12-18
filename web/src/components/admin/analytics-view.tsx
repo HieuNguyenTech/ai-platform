@@ -142,30 +142,21 @@ export function DailyChart({ data, metric }: { data: AnalyticsOverview['daily'];
 function RankRow({
   label,
   value,
-  max,
   extra
 }: {
   label: string;
   value: number;
-  max: number;
   extra?: React.ReactNode;
 }) {
   return (
-    <li className='grid gap-1.5 text-sm'>
-      <div className='flex items-baseline justify-between gap-3'>
-        <span className='min-w-0 truncate' title={label}>
-          {label}
-        </span>
-        <span className='flex shrink-0 items-baseline gap-2 tabular-nums'>
-          {extra}
-          <b className='font-medium'>{formatNumber(value)}</b>
-        </span>
-      </div>
-      <SegmentBar
-        total={max}
-        segments={[{ label, value, color: 'bg-primary' }]}
-        className='h-1.5'
-      />
+    <li className='flex items-center justify-between gap-4 rounded-lg border bg-card px-3 py-2.5 text-sm'>
+      <span className='min-w-0' title={label}>
+        <span className='line-clamp-2'>{label}</span>
+      </span>
+      <span className='flex shrink-0 items-baseline gap-2 tabular-nums'>
+        {extra}
+        <b className='text-base font-semibold'>{formatNumber(value)}</b>
+      </span>
     </li>
   );
 }
@@ -277,6 +268,15 @@ export function AnalyticsView() {
             </NativeSelectOption>
           ))}
         </NativeSelect>
+        {slug && (
+          <button
+            type='button'
+            className='text-muted-foreground hover:text-foreground text-sm underline-offset-4 hover:underline'
+            onClick={() => setSlug('')}
+          >
+            Bỏ lọc chatbot
+          </button>
+        )}
         <ToggleGroup
           variant='outline'
           spacing={0}
@@ -436,6 +436,13 @@ export function AnalyticsView() {
         {d ? <DailyChart data={d.daily} metric={metric} /> : <Empty>Đang tải…</Empty>}
       </Section>
 
+      <div className='flex items-center justify-between gap-3'>
+        <p className='text-muted-foreground text-sm'>Quản lý và cập nhật các câu hỏi gợi ý cho chatbot.</p>
+        <Link href='/dashboard/questions' className='shrink-0 text-sm font-medium hover:underline'>
+          Quản lý câu hỏi gợi ý <Icons.arrowRight className='ml-1 inline-block size-3.5' />
+        </Link>
+      </div>
+
       <div className='grid gap-6 xl:grid-cols-2'>
         <Section title='Câu hỏi hay gặp' description='Gộp theo nội dung câu hỏi'>
           {d?.topQuestions.length ? (
@@ -445,7 +452,6 @@ export function AnalyticsView() {
                   key={r.query}
                   label={r.query}
                   value={r.count}
-                  max={Math.max(...d.topQuestions.map((x) => x.count))}
                   extra={
                     r.unhelpful > 0 && (
                       <span className='text-destructive text-xs'>{r.unhelpful} không hữu ích</span>
@@ -467,7 +473,6 @@ export function AnalyticsView() {
                   key={c.cause}
                   label={CAUSE_LABEL[c.cause] ?? c.cause}
                   value={c.items}
-                  max={Math.max(...d.training.byCause.map((x) => x.items))}
                   extra={
                     <span className='text-muted-foreground text-xs'>hỏi {c.occurrences} lần</span>
                   }
