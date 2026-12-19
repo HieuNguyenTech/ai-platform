@@ -108,7 +108,7 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
                 <Input id='crawl-tags' value={tags} onChange={(e) => setTags(e.target.value)} placeholder='lúa, ngô' />
               </FormField>
             </div>
-            <div className='grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-[1fr_180px_180px]'>
+            <div className='grid gap-3 rounded-lg border bg-muted/20 p-3'>
               <label className='flex items-center gap-2 text-sm'>
                 <input
                   type='checkbox'
@@ -116,17 +116,22 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
                   onChange={(e) => setAutoCron(e.target.checked)}
                   className='size-4'
                 />
-                Tự động chạy cron job mỗi ngày
+                Bật lịch tự động quét website
               </label>
               {autoCron && (
-                <>
+                <div className='grid gap-3 sm:grid-cols-[180px_180px_1fr]'>
                   <FormField label='Ngày bắt đầu' htmlFor='crawl-cron-date'>
                     <Input id='crawl-cron-date' type='date' value={cronDate} onChange={(e) => setCronDate(e.target.value)} />
                   </FormField>
                   <FormField label='Thời gian quét' htmlFor='crawl-cron-time' hint='Theo múi giờ máy chủ'>
                     <Input id='crawl-cron-time' type='time' value={cronTime} onChange={(e) => setCronTime(e.target.value)} />
                   </FormField>
-                </>
+                  <div className='flex items-end pb-2 text-sm'>
+                    {cronDate
+                      ? <span className='text-muted-foreground'>Lịch đã chọn: <strong className='text-foreground'>{new Date(`${cronDate}T${cronTime}`).toLocaleString('vi-VN')}</strong></span>
+                      : <span className='text-muted-foreground'>Hãy chọn ngày và giờ bắt đầu quét.</span>}
+                  </div>
+                </div>
               )}
             </div>
             <p className='text-muted-foreground text-xs'>
