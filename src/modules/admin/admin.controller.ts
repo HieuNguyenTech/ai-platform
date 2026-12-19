@@ -21,6 +21,7 @@ import { InjectPool } from '../../db/db.module';
 import { AdminKeyGuard } from '../auth/key.guards';
 import { SourcesService } from '../auth/sources.service';
 import { CollectionsService, parseRules } from '../collections/collections.service';
+import { CrawlScheduleService } from './schedule.service';
 
 @ApiTags('Admin')
 @ApiSecurity('admin-key')
@@ -31,7 +32,21 @@ export class AdminController {
     @InjectPool() private readonly pool: Pool,
     private readonly sources: SourcesService,
     private readonly collections: CollectionsService,
+    private readonly schedules: CrawlScheduleService,
   ) {}
+
+  @Get('sources/:id/schedules')
+  schedulesForSource(@Param('id') id: string) { return this.schedules.list(id); }
+
+  @Post('sources/:id/schedules')
+  saveSchedule(@Param('id') id: string, @Body() body: any) { return this.schedules.save(id, body); }
+
+  @Post('schedules/:scheduleId/disable')
+  async disableSchedule(@Param('scheduleId') id: string) {
+    const result = await this.schedules.disable(id);
+    if (!result) throw new NotFoundException();
+    return result;
+  }
 
   /** Tạo source mới. Secret chỉ hiển thị đúng một lần ở response này. */
   @Post('sources')

@@ -138,7 +138,9 @@ export const crawlId = (url: string) => 'web-' + createHash('sha256').update(url
 
 export async function crawl(startUrl: string, opt: CrawlOptions, onPage: (p: CrawledPage) => Promise<void>) {
   const start = await assertPublicUrl(startUrl);
-  const prefix = opt.pathPrefix ?? start.pathname.replace(/[^/]*$/, '');
+  // URL danh mục không có dấu `/` cuối vẫn được coi là thư mục/nhánh crawl.
+  // Ví dụ `/index.php/tin-t-c` chỉ nhận `/index.php/tin-t-c/...`, không nhận `/index.php/gi-i-thi-u`.
+  const prefix = opt.pathPrefix ?? (start.pathname.endsWith('/') ? start.pathname : `${start.pathname}/`);
   const rules = await disallowed(start.origin);
   const seen = new Set<string>([start.toString()]);
   const queue = [start.toString()];

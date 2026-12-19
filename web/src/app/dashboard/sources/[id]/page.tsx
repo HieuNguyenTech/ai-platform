@@ -66,32 +66,41 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
   const [saved, setSaved] = useState(false);
   const s = source.data;
   const active = s?.status === 'active';
+  const schedulesQuery = useQuery({
+    queryKey: ['crawl-schedules', id],
+    queryFn: () => api<any[]>(`sources/${encodeURIComponent(id)}/schedules`)
+  });
 
   useEffect(() => {
-    if (!s?.sourceId) return;
-    try {
-      const historyValue = localStorage.getItem(`crawl-schedule-history:${s.sourceId}`);
-      const legacyValue = localStorage.getItem(`crawl-schedule:${s.sourceId}`);
-      if (historyValue) {
-        const history = JSON.parse(historyValue) as CrawlScheduleRecord[];
-        setScheduleHistory(history);
-        if (history.length) setSchedule({ ...defaultSchedule, ...history[history.length - 1] });
-      } else if (legacyValue) {
-        setSchedule({ ...defaultSchedule, ...JSON.parse(legacyValue) });
-      }
-    } catch { /* localStorage có thể bị chặn trong chế độ riêng tư */ }
-  }, [s?.sourceId]);
+    const rows = schedulesQuery.data ?? [];
+    if (!rows.length) return;
+    const history = rows.map((row) => ({
+      id: row.id,
+      savedAt: row.created_at ?? row.createdAt,
+      enabled: row.enabled,
+      time: row.time,
+      days: row.days,
+      url: row.url,
+      maxPages: row.max_pages ?? row.maxPages,
+      aiReview: row.ai_review ?? row.aiReview,
+      reviewPrompt: row.review_prompt ?? row.reviewPrompt ?? '',
+      keepDailyVersions: row.keep_daily_versions ?? row.keepDailyVersions
+    }));
+    setScheduleHistory(history);
+    setSchedule({ ...defaultSchedule, ...history[history.length - 1] });
+  }, [schedulesQuery.data]);
 
   const saveSchedule = () => {
     if (!s?.sourceId) return;
+    void api(`sources/${encodeURIComponent(s.sourceId)}/schedules`, { method: 'POST', body: schedule })
+      .then(() => schedulesQuery.refetch())
+      .catch((error) => toast.error(error.message));
     const record: CrawlScheduleRecord = {
       ...schedule,
       id: crypto.randomUUID(),
       savedAt: new Date().toISOString()
     };
     const nextHistory = [...scheduleHistory, record];
-    localStorage.setItem(`crawl-schedule-history:${s.sourceId}`, JSON.stringify(nextHistory));
-    localStorage.setItem(`crawl-schedule:${s.sourceId}`, JSON.stringify(schedule));
     setScheduleHistory(nextHistory);
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2000);
@@ -99,12 +108,16 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
 
   const disableSchedule = () => {
     if (!s?.sourceId) return;
+    const current = scheduleHistory.at(-1);
+    if (current) {
+      void api(`schedules/${encodeURIComponent(current.id)}/disable`, { method: 'POST' })
+        .then(() => schedulesQuery.refetch())
+        .catch((error) => toast.error(error.message));
+    }
     const disabled = { ...schedule, enabled: false };
     setSchedule(disabled);
     const record: CrawlScheduleRecord = { ...disabled, id: crypto.randomUUID(), savedAt: new Date().toISOString() };
     const nextHistory = [...scheduleHistory, record];
-    localStorage.setItem(`crawl-schedule-history:${s.sourceId}`, JSON.stringify(nextHistory));
-    localStorage.setItem(`crawl-schedule:${s.sourceId}`, JSON.stringify(disabled));
     setScheduleHistory(nextHistory);
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2000);
@@ -112,6 +125,9 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
 
   const disableScheduleRecord = (record: CrawlScheduleRecord) => {
     if (!s?.sourceId || !record.enabled) return;
+    void api(`schedules/${encodeURIComponent(record.id)}/disable`, { method: 'POST' })
+      .then(() => schedulesQuery.refetch())
+      .catch((error) => toast.error(error.message));
     const disabled = { ...record, enabled: false };
     const nextRecord: CrawlScheduleRecord = {
       ...disabled,
@@ -121,8 +137,6 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
     const nextHistory = [...scheduleHistory, nextRecord];
     setSchedule({ ...disabled });
     setScheduleHistory(nextHistory);
-    localStorage.setItem(`crawl-schedule-history:${s.sourceId}`, JSON.stringify(nextHistory));
-    localStorage.setItem(`crawl-schedule:${s.sourceId}`, JSON.stringify(disabled));
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2000);
   };
