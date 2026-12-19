@@ -225,10 +225,10 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
               </TabsTrigger>
               <TabsTrigger value='keys'>Khóa và tích hợp</TabsTrigger>
             </TabsList>
-            <TabsContent value='articles'>
+            <TabsContent value='articles' className='rounded-xl border p-5'>
               <SourceArticles sourceId={s.sourceId} counts={counts.data} />
             </TabsContent>
-            <TabsContent value='keys' className='grid gap-6'>
+            <TabsContent value='keys' className='grid gap-6 rounded-xl border p-5'>
               <KeysSection sourceId={s.sourceId} />
               <DocsSection s={s} />
             </TabsContent>
