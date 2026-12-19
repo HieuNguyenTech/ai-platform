@@ -72,6 +72,21 @@ export class AdminController {
     };
   }
 
+  @Put('sources/:id/review-config')
+  async updateReviewConfig(@Param('id') id: string, @Body() body: { enabled?: boolean; prompt?: string | null; extractionSchema?: unknown }) {
+    if (typeof body?.enabled !== 'boolean') throw new BadRequestException('enabled phải là boolean');
+    if (body.extractionSchema != null && (typeof body.extractionSchema !== 'object' || Array.isArray(body.extractionSchema))) {
+      throw new BadRequestException('extractionSchema phải là object JSON');
+    }
+    const saved = await this.sources.updateReview(id, {
+      enabled: body.enabled,
+      prompt: typeof body.prompt === 'string' && body.prompt.trim() ? body.prompt.trim() : null,
+      schema: body.extractionSchema ?? {},
+    });
+    if (!saved) throw new NotFoundException();
+    return saved;
+  }
+
   /** Xem secret HMAC của nguồn (chỉ admin). */
   @Get('sources/:id/secret')
   async getSourceSecret(@Param('id') id: string) {
