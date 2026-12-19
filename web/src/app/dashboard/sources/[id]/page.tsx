@@ -25,8 +25,11 @@ type CrawlSchedule = {
   url: string;
   maxPages: number;
   aiReview: boolean;
+  reviewPrompt: string;
   keepDailyVersions: boolean;
 };
+
+type CrawlScheduleRecord = CrawlSchedule & { id: string; savedAt: string };
 
 const defaultSchedule: CrawlSchedule = {
   enabled: false,
@@ -35,6 +38,7 @@ const defaultSchedule: CrawlSchedule = {
   url: '',
   maxPages: 30,
   aiReview: true,
+  reviewPrompt: '',
   keepDailyVersions: true
 };
 
@@ -55,6 +59,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
   const [importing, setImporting] = useState(false);
   const [crawling, setCrawling] = useState(false);
   const [schedule, setSchedule] = useState<CrawlSchedule>(defaultSchedule);
+  const [scheduleHistory, setScheduleHistory] = useState<CrawlScheduleRecord[]>([]);
   const [saved, setSaved] = useState(false);
   const s = source.data;
   const active = s?.status === 'active';
@@ -62,14 +67,29 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
   useEffect(() => {
     if (!s?.sourceId) return;
     try {
-      const value = localStorage.getItem(`crawl-schedule:${s.sourceId}`);
-      if (value) setSchedule({ ...defaultSchedule, ...JSON.parse(value) });
+      const historyValue = localStorage.getItem(`crawl-schedule-history:${s.sourceId}`);
+      const legacyValue = localStorage.getItem(`crawl-schedule:${s.sourceId}`);
+      if (historyValue) {
+        const history = JSON.parse(historyValue) as CrawlScheduleRecord[];
+        setScheduleHistory(history);
+        if (history.length) setSchedule({ ...defaultSchedule, ...history[history.length - 1] });
+      } else if (legacyValue) {
+        setSchedule({ ...defaultSchedule, ...JSON.parse(legacyValue) });
+      }
     } catch { /* localStorage có thể bị chặn trong chế độ riêng tư */ }
   }, [s?.sourceId]);
 
   const saveSchedule = () => {
     if (!s?.sourceId) return;
+    const record: CrawlScheduleRecord = {
+      ...schedule,
+      id: crypto.randomUUID(),
+      savedAt: new Date().toISOString()
+    };
+    const nextHistory = [...scheduleHistory, record];
+    localStorage.setItem(`crawl-schedule-history:${s.sourceId}`, JSON.stringify(nextHistory));
     localStorage.setItem(`crawl-schedule:${s.sourceId}`, JSON.stringify(schedule));
+    setScheduleHistory(nextHistory);
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2000);
   };
@@ -77,8 +97,12 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
   const disableSchedule = () => {
     if (!s?.sourceId) return;
     const disabled = { ...schedule, enabled: false };
-    localStorage.setItem(`crawl-schedule:${s.sourceId}`, JSON.stringify(disabled));
     setSchedule(disabled);
+    const record: CrawlScheduleRecord = { ...disabled, id: crypto.randomUUID(), savedAt: new Date().toISOString() };
+    const nextHistory = [...scheduleHistory, record];
+    localStorage.setItem(`crawl-schedule-history:${s.sourceId}`, JSON.stringify(nextHistory));
+    localStorage.setItem(`crawl-schedule:${s.sourceId}`, JSON.stringify(disabled));
+    setScheduleHistory(nextHistory);
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2000);
   };
@@ -119,7 +143,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
             used={s.sizeBytes ?? 0}
             limit={s.storageLimitBytes ?? null}
           />
-          <Tabs defaultValue='articles' className='gap-6'>
+          <Tabs defaultValue='schedule' className='gap-6'>
             <TabsList variant='line' className='border-b'>
               <TabsTrigger value='articles'>Tài liệu</TabsTrigger>
               <TabsTrigger value='schedule'>Lịch tự động</TabsTrigger>
@@ -144,6 +168,16 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
               <label className='flex items-center gap-2'><input type='checkbox' checked={schedule.aiReview} onChange={(e) => setSchedule({ ...schedule, aiReview: e.target.checked })} /> AI review: loại nội dung rác, quảng cáo, trang không có giá trị trước khi đưa vào knowledge base</label>
               <label className='flex items-center gap-2'><input type='checkbox' checked={schedule.keepDailyVersions} onChange={(e) => setSchedule({ ...schedule, keepDailyVersions: e.target.checked })} /> Giữ bản ghi theo ngày: dữ liệu giống nhau sẽ gộp, nhưng thay đổi như giá hôm nay khác hôm qua sẽ tạo version mới</label>
             </div>
+            <label className='grid gap-1 text-sm'>
+              Prompt review riêng cho nguồn này
+              <textarea
+                className='border-input bg-background min-h-28 rounded-md border px-3 py-2'
+                placeholder='Ví dụ: Chỉ giữ giá, tồn kho và ngày cập nhật; loại quảng cáo và menu.'
+                value={schedule.reviewPrompt}
+                onChange={(e) => setSchedule({ ...schedule, reviewPrompt: e.target.value })}
+              />
+              <span className='text-muted-foreground text-xs'>Prompt này được lưu riêng theo source và dùng cho các lần crawl tự động.</span>
+            </label>
             <div className='flex flex-wrap items-center gap-2'>
               <Button variant='outline' onClick={saveSchedule}>
                 {saved ? 'Đã lưu' : 'Lưu cấu hình lịch'}
@@ -156,6 +190,21 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
                 <span className='text-muted-foreground text-sm'>Lịch tự động đang tắt</span>
               )}
             </div>
+            {scheduleHistory.length > 0 && (
+              <div className='grid gap-2'>
+                <h3 className='text-sm font-medium'>Lịch sử cấu hình</h3>
+                <div className='divide-y rounded-md border text-sm'>
+                  {[...scheduleHistory].reverse().map((record) => (
+                    <div key={record.id} className='flex items-center justify-between gap-3 px-3 py-2'>
+                      <span>{new Date(record.savedAt).toLocaleString('vi-VN')}</span>
+                      <span className={record.enabled ? 'text-success' : 'text-muted-foreground'}>
+                        {record.enabled ? 'Đang bật' : 'Đã tắt'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <p className='text-muted-foreground text-xs'>Lưu ý: cấu hình này mới lưu ở trình duyệt hiện tại. Để chạy cron phía server và dùng AI thật, backend cần endpoint schedule/worker dùng chung cấu hình này.</p>
           </section>
             </TabsContent>
@@ -166,7 +215,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
             open={importing}
             onClose={() => setImporting(false)}
           />
-          <Tabs defaultValue='articles' className='gap-6'>
+          <Tabs defaultValue='keys' className='gap-6'>
             <TabsList variant='line' className='border-b'>
               <TabsTrigger value='articles'>
                 Tài liệu
