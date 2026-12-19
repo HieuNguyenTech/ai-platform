@@ -1,7 +1,8 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { use, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { CrawlDialog } from '@/components/admin/crawl-dialog';
 import { ImportDialog } from '@/components/admin/import-dialog';
 import { PageHeader } from '@/components/admin/page-header';
@@ -32,7 +33,7 @@ type CrawlSchedule = {
 type CrawlScheduleRecord = CrawlSchedule & { id: string; savedAt: string };
 
 const defaultSchedule: CrawlSchedule = {
-  enabled: false,
+  enabled: true,
   time: '02:00',
   days: 'daily',
   url: '',
@@ -107,6 +108,45 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
     window.setTimeout(() => setSaved(false), 2000);
   };
 
+  const disableScheduleRecord = (record: CrawlScheduleRecord) => {
+    if (!s?.sourceId || !record.enabled) return;
+    const disabled = { ...record, enabled: false };
+    const nextRecord: CrawlScheduleRecord = {
+      ...disabled,
+      id: crypto.randomUUID(),
+      savedAt: new Date().toISOString()
+    };
+    const nextHistory = [...scheduleHistory, nextRecord];
+    setSchedule({ ...disabled });
+    setScheduleHistory(nextHistory);
+    localStorage.setItem(`crawl-schedule-history:${s.sourceId}`, JSON.stringify(nextHistory));
+    localStorage.setItem(`crawl-schedule:${s.sourceId}`, JSON.stringify(disabled));
+    setSaved(true);
+    window.setTimeout(() => setSaved(false), 2000);
+  };
+
+  const testSchedule = useMutation({
+    mutationFn: () =>
+      api<{ results: { status: string; reason?: string }[] }>(`sources/${encodeURIComponent(id)}/crawl`, {
+        method: 'POST',
+        body: {
+          url: schedule.url.trim(),
+          mode: 'site',
+          maxPages: schedule.maxPages,
+          reviewPrompt: schedule.reviewPrompt.trim() || undefined,
+          aiReview: schedule.aiReview
+        }
+      }),
+    onSuccess: (result) => {
+      const accepted = result.results.filter((item) => item.status === 'accepted').length;
+      const failed = result.results.filter((item) => item.status === 'failed').length;
+      toast.success(`Đã chạy thử: ${accepted} trang được nhận${failed ? `, ${failed} trang lỗi` : ''}.`);
+      counts.refetch();
+      source.refetch();
+    },
+    onError: (error) => toast.error(error.message)
+  });
+
   return (
     <>
       <PageHeader
@@ -156,11 +196,12 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
               <p className='text-muted-foreground mt-1 text-sm'>Lịch chạy theo múi giờ của máy chủ. Website chỉ được crawl trong phạm vi cùng tên miền và tuân thủ robots.txt.</p>
             </div>
             <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
-              <label className='flex items-center gap-2 text-sm sm:col-span-2 lg:col-span-1'>
-                <input type='checkbox' checked={schedule.enabled} onChange={(e) => setSchedule({ ...schedule, enabled: e.target.checked })} /> Bật lịch tự động
-              </label>
+              <div className='flex items-center gap-2 text-sm sm:col-span-2 lg:col-span-1'>
+                <span className='size-2 rounded-full bg-success' aria-hidden='true' />
+                Lịch tự động đang bật
+              </div>
               <label className='grid gap-1 text-sm'>Thời gian<input className='border-input bg-background rounded-md border px-3 py-2' type='time' value={schedule.time} onChange={(e) => setSchedule({ ...schedule, time: e.target.value })} /></label>
-              <label className='grid gap-1 text-sm'>Chu kỳ<select className='border-input bg-background rounded-md border px-3 py-2' value={schedule.days} onChange={(e) => setSchedule({ ...schedule, days: e.target.value })}><option value='daily'>Mỗi ngày</option><option value='weekdays'>Thứ 2–6</option><option value='weekly'>Mỗi tuần</option></select></label>
+              <label className='grid gap-1 text-sm'>Chu kỳ<select className='border-input bg-background rounded-md border px-3 py-2' value={schedule.days} onChange={(e) => setSchedule({ ...schedule, days: e.target.value })}><option value='daily'>Mỗi ngày</option><option value='weekdays'>Thứ 2–6</option><option value='weekends'>Cuối tuần</option><option value='weekly'>Mỗi tuần</option><option value='biweekly'>Hai tuần một lần</option><option value='monthly'>Mỗi tháng</option></select></label>
               <label className='grid gap-1 text-sm lg:col-span-2'>URL gốc<input className='border-input bg-background rounded-md border px-3 py-2' type='url' placeholder='https://example.com/' value={schedule.url} onChange={(e) => setSchedule({ ...schedule, url: e.target.value })} /></label>
               <label className='grid gap-1 text-sm'>Số trang tối đa<input className='border-input bg-background rounded-md border px-3 py-2' type='number' min={1} max={30} value={schedule.maxPages} onChange={(e) => setSchedule({ ...schedule, maxPages: Math.min(30, Math.max(1, Number(e.target.value) || 1)) })} /></label>
             </div>
@@ -179,6 +220,12 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
               <span className='text-muted-foreground text-xs'>Prompt này được lưu riêng theo source và dùng cho các lần crawl tự động.</span>
             </label>
             <div className='flex flex-wrap items-center gap-2'>
+              <Button
+                onClick={() => testSchedule.mutate()}
+                disabled={!schedule.url.trim() || testSchedule.isPending}
+              >
+                {testSchedule.isPending ? 'Đang chạy thử…' : 'Chạy thử ngay'}
+              </Button>
               <Button variant='outline' onClick={saveSchedule}>
                 {saved ? 'Đã lưu' : 'Lưu cấu hình lịch'}
               </Button>
@@ -197,8 +244,15 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
                   {[...scheduleHistory].reverse().map((record) => (
                     <div key={record.id} className='flex items-center justify-between gap-3 px-3 py-2'>
                       <span>{new Date(record.savedAt).toLocaleString('vi-VN')}</span>
-                      <span className={record.enabled ? 'text-success' : 'text-muted-foreground'}>
-                        {record.enabled ? 'Đang bật' : 'Đã tắt'}
+                      <span className='flex items-center gap-2'>
+                        <span className={record.enabled ? 'text-success' : 'text-muted-foreground'}>
+                          {record.enabled ? 'Đang bật' : 'Đã tắt'}
+                        </span>
+                        {record.enabled && (
+                          <Button size='sm' variant='destructive' onClick={() => disableScheduleRecord(record)}>
+                            Tắt tự động
+                          </Button>
+                        )}
                       </span>
                     </div>
                   ))}
