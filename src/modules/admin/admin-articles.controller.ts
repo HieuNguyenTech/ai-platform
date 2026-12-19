@@ -90,7 +90,7 @@ export class AdminArticlesController {
   @Post('sources/:id/crawl')
   async crawlSite(
     @Param('id') sourceId: string,
-    @Body() body: { url?: string; mode?: 'page' | 'site'; maxPages?: number; category?: string; tags?: string[]; reviewPrompt?: string; aiReview?: boolean },
+    @Body() body: { url?: string; mode?: 'page' | 'site'; maxPages?: number; category?: string; tags?: string[]; reviewPrompt?: string; aiReview?: boolean; preview?: boolean },
   ) {
     const source = await this.sources.findActive(sourceId);
     if (!source) throw new NotFoundException('Nguồn không tồn tại hoặc đã tắt');
@@ -121,8 +121,12 @@ export class AdminArticlesController {
         }
         if (review.cleanContent) item.content = review.cleanContent;
       }
-      const [r] = await this.ingestion.ingest(source, WEB_SOURCE_TYPE, [item]);
-      results.push({ url: page.url, title: page.title, content: page.html, ...r });
+      if (body.preview) {
+        results.push({ url: page.url, title: page.title, content: item.content, status: 'preview', reason: 'Chỉ xem thử, không lưu vào tài liệu' });
+      } else {
+        const [r] = await this.ingestion.ingest(source, WEB_SOURCE_TYPE, [item]);
+        results.push({ url: page.url, title: page.title, content: page.html, ...r });
+      }
     });
     for (const s of skipped) results.push({ url: s.url, title: '', content: '', status: 'failed', reason: s.reason });
     return { results };

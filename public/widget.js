@@ -96,6 +96,7 @@
     down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
     reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
     send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>',
     stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
     bot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M2 14h2M20 14h2M9 13v2M15 13v2"/></svg>',
     copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
@@ -232,6 +233,7 @@
       '.send:hover{transform:scale(1.05)}.send:active{transform:scale(.94)}' +
       '.send:disabled{background:color-mix(in srgb,var(--muted) 35%,transparent);box-shadow:none;color:#fff;cursor:default;transform:none}' +
       '.send.stop{background:var(--text);color:#fff}' +
+      '.mic{width:36px;height:36px;flex:none;border-radius:12px;padding:9px;color:var(--muted);transition:transform .15s,background .15s,color .15s}.mic:hover{background:color-mix(in srgb,var(--c) 12%,transparent);color:var(--c)}.mic:active{transform:scale(.94)}.mic.listening{background:#ef4444;color:#fff;animation:micpulse 1.2s ease-in-out infinite}@keyframes micpulse{50%{box-shadow:0 0 0 5px rgba(239,68,68,.18)}}.mic:disabled{opacity:.45;cursor:not-allowed}' +
       '.foot{position:relative;display:flex;justify-content:center;align-items:center;margin-top:7px;padding:0 4px;font-size:11px;color:var(--muted)}' +
       '.foot b{font-weight:600;color:var(--text)}' +
       '.foot a{color:inherit;text-decoration:none}.foot a:hover{text-decoration:underline}' +
@@ -253,13 +255,14 @@
       '<button class="hbtn min" title="Thu nhỏ" aria-label="Thu nhỏ khung chat">' + ICON.down + '</button></header>' +
       '<div class="list" role="log" aria-live="polite" aria-relevant="additions"></div>' +
       '<form class="composer"><label class="box"><span class="sr">Câu hỏi</span><textarea rows="1" maxlength="2000"></textarea>' +
+      '<button class="mic" type="button" aria-label="Nói câu hỏi" title="Nói câu hỏi">' + ICON.mic + '</button>' +
       '<button class="send" type="submit" aria-label="Gửi" disabled>' + ICON.send + '</button></label>' +
       '<div class="foot"><span>Hỗ trợ bởi <a href="https://goldseedtech.vn/" target="_blank" rel="noopener noreferrer"><b>GST AI</b></a></span><span class="count"></span></div></form>' +
       '</section>';
 
     host.setAttribute('data-theme', /^(dark|auto)$/.test(THEME) ? THEME : 'light');
     var $ = function (s) { return root.querySelector(s); };
-    var panel = $('.panel'), list = $('.list'), input = $('textarea'), send = $('.send');
+    var panel = $('.panel'), list = $('.list'), input = $('textarea'), send = $('.send'), mic = $('.mic');
     var launcher = $('.launcher'), badge = $('.badge'), teaser = $('.teaser'), count = $('.count');
     function fixAvatars(box) {
       var img = box && box.querySelector('img');
@@ -272,6 +275,49 @@
     $('.who span').textContent = cfg.subtitle || 'Trực tuyến · trả lời ngay';
     panel.setAttribute('aria-label', title);
     input.placeholder = cfg.placeholder || 'Nhập câu hỏi của bạn…';
+
+    var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var recognition = null, listening = false, speechBase = '';
+    function requestMicPermission() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.resolve(true);
+      return navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        stream.getTracks().forEach(function (track) { track.stop(); });
+        return true;
+      }).catch(function () {
+        showError('Vui lòng cấp quyền microphone cho trang web trong trình duyệt rồi thử lại.', false);
+        return false;
+      });
+    }
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'vi-VN';
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.onstart = function () { listening = true; mic.classList.add('listening'); mic.setAttribute('aria-label', 'Dừng nghe'); mic.title = 'Dừng nghe'; };
+      recognition.onresult = function (event) {
+        var text = '';
+        for (var i = event.resultIndex; i < event.results.length; i++) text += event.results[i][0].transcript;
+        input.value = speechBase + text;
+        updateInput();
+      };
+      recognition.onerror = function (event) {
+        if (event.error !== 'aborted' && event.error !== 'no-speech') showError('Không nhận được giọng nói. Vui lòng thử lại.', false);
+      };
+      recognition.onend = function () { listening = false; mic.classList.remove('listening'); mic.setAttribute('aria-label', 'Nói câu hỏi'); mic.title = 'Nói câu hỏi'; input.focus(); };
+      mic.onclick = function () {
+        if (busy) return;
+        if (listening) { recognition.stop(); return; }
+        speechBase = input.value ? input.value.trimEnd() + ' ' : '';
+        requestMicPermission().then(function (allowed) {
+          if (!allowed || listening) return;
+          try { recognition.start(); } catch (e) {}
+        });
+      };
+    } else {
+      mic.disabled = true;
+      mic.title = 'Trình duyệt không hỗ trợ nhập giọng nói';
+      mic.setAttribute('aria-label', 'Trình duyệt không hỗ trợ nhập giọng nói');
+    }
 
     var busy = false, controller = null, lastQuestion = null, isOpen = false;
     var history = [];
