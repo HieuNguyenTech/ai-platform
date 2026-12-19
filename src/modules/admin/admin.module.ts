@@ -6,10 +6,11 @@ import { AdminArticlesController } from './admin-articles.controller';
 import { HealthController } from './health.controller';
 import { AdminController } from './admin.controller';
 import { CrawlScheduleService } from './schedule.service';
+import { ReviewService } from './review.service';
 
 @Module({
   imports: [AuthModule, CollectionsModule, IngestionModule],
   controllers: [AdminController, AdminArticlesController, HealthController],
-  providers: [CrawlScheduleService],
+  providers: [CrawlScheduleService, ReviewService],
 })
 export class AdminModule {}

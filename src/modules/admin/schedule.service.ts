@@ -5,6 +5,7 @@ import { InjectPool } from '../../db/db.module';
 import { SourcesService } from '../auth/sources.service';
 import { IngestionService } from '../ingestion/ingestion.service';
 import { crawl, crawlId } from './crawler';
+import { ReviewService } from './review.service';
 
 @Injectable()
 export class CrawlScheduleService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -12,7 +13,7 @@ export class CrawlScheduleService implements OnApplicationBootstrap, OnApplicati
   private timer?: NodeJS.Timeout;
   private busy = false;
 
-  constructor(@InjectPool() private readonly pool: Pool, private readonly sources: SourcesService, private readonly ingestion: IngestionService) {}
+  constructor(@InjectPool() private readonly pool: Pool, private readonly sources: SourcesService, private readonly ingestion: IngestionService, private readonly reviewer: ReviewService) {}
 
   onApplicationBootstrap() { this.timer = setInterval(() => void this.tick(), 30_000); void this.tick(); }
   onApplicationShutdown() { if (this.timer) clearInterval(this.timer); }
@@ -51,6 +52,11 @@ export class CrawlScheduleService implements OnApplicationBootstrap, OnApplicati
       await crawl(schedule.url, { mode: 'site', maxPages: schedule.max_pages }, async (page) => {
         const now = new Date();
         const item = { id: crawlId(page.url), title: page.title, content: page.html, language: page.language === 'en' ? 'en' : 'vi', metadata: { crawled: true, url: page.url }, publishedAt: now.toISOString(), updatedAt: now.toISOString(), version: now.getTime() };
+        if (schedule.ai_review) {
+          const review = await this.reviewer.review({ sourceId: schedule.source_id, url: page.url, title: page.title, content: page.html, prompt: schedule.review_prompt, schema: {} });
+          if (!review.keep) { results.push({ status: 'rejected', reason: review.reason, url: page.url }); return; }
+          if (review.cleanContent) item.content = review.cleanContent;
+        }
         results.push((await this.ingestion.ingest(source, 'web', [item]))[0]);
       });
       await this.pool.query(`UPDATE crawl_schedule_runs SET status='done', completed_at=NOW(), result=$2 WHERE id=$1`, [runId, JSON.stringify({ results })]);

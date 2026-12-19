@@ -12,6 +12,9 @@ export interface Source {
   name: string;
   secret: string;
   status: string;
+  review_enabled?: boolean;
+  review_prompt?: string | null;
+  extraction_schema?: unknown;
 }
 
 export const USAGE_SQL = sourceUsageSql('sources');
@@ -22,7 +25,7 @@ export class SourcesService {
 
   async findActive(sourceId: string): Promise<Source | null> {
     const { rows } = await this.pool.query(
-      `SELECT source_id, name, secret, status FROM sources WHERE source_id = $1 AND status = 'active'`,
+      `SELECT source_id, name, secret, status, review_enabled, review_prompt, extraction_schema FROM sources WHERE source_id = $1 AND status = 'active'`,
       [sourceId],
     );
     return rows[0] ?? null;

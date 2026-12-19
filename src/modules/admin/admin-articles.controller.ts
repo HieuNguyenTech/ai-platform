@@ -25,6 +25,7 @@ import { IngestionService } from '../ingestion/ingestion.service';
 import { crawl, crawlId } from './crawler';
 import { MANUAL_SOURCE_TYPE, ManualDoc, toIngestItem } from './manual-import';
 import { FAQ_SOURCE_TYPE } from '../training/training.service';
+import { ReviewService } from './review.service';
 
 const MAX_IMPORT_DOCS = 20;
 const MAX_CRAWL_PAGES = 30;
@@ -55,6 +56,7 @@ export class AdminArticlesController {
     private readonly embedder: EmbedderService,
     private readonly ingestion: IngestionService,
     private readonly sources: SourcesService,
+    private readonly reviewer: ReviewService,
   ) {}
 
   /**
@@ -88,7 +90,7 @@ export class AdminArticlesController {
   @Post('sources/:id/crawl')
   async crawlSite(
     @Param('id') sourceId: string,
-    @Body() body: { url?: string; mode?: 'page' | 'site'; maxPages?: number; category?: string; tags?: string[] },
+    @Body() body: { url?: string; mode?: 'page' | 'site'; maxPages?: number; category?: string; tags?: string[]; reviewPrompt?: string; aiReview?: boolean },
   ) {
     const source = await this.sources.findActive(sourceId);
     if (!source) throw new NotFoundException('Nguồn không tồn tại hoặc đã tắt');
@@ -111,6 +113,14 @@ export class AdminArticlesController {
         updatedAt: now.toISOString(),
         version: now.getTime(),
       };
+      if ((source as any).review_enabled || isStr(body.reviewPrompt)) {
+        const review = await this.reviewer.review({ sourceId, url: page.url, title: page.title, content: page.html, prompt: isStr(body.reviewPrompt) ? body.reviewPrompt : (source as any).review_prompt, schema: (source as any).extraction_schema });
+        if (!review.keep) {
+          results.push({ url: page.url, title: page.title, content: page.html, status: 'rejected', reason: review.reason ?? 'AI loại nội dung' });
+          return;
+        }
+        if (review.cleanContent) item.content = review.cleanContent;
+      }
       const [r] = await this.ingestion.ingest(source, WEB_SOURCE_TYPE, [item]);
       results.push({ url: page.url, title: page.title, content: page.html, ...r });
     });
