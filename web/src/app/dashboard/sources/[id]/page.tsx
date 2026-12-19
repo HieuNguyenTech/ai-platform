@@ -31,6 +31,7 @@ type CrawlSchedule = {
 };
 
 type CrawlScheduleRecord = CrawlSchedule & { id: string; savedAt: string };
+type TestCrawlResult = { url: string; title: string; content: string; status: string; reason?: string };
 
 const defaultSchedule: CrawlSchedule = {
   enabled: true,
@@ -61,6 +62,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
   const [crawling, setCrawling] = useState(false);
   const [schedule, setSchedule] = useState<CrawlSchedule>(defaultSchedule);
   const [scheduleHistory, setScheduleHistory] = useState<CrawlScheduleRecord[]>([]);
+  const [testResults, setTestResults] = useState<TestCrawlResult[] | null>(null);
   const [saved, setSaved] = useState(false);
   const s = source.data;
   const active = s?.status === 'active';
@@ -127,7 +129,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
 
   const testSchedule = useMutation({
     mutationFn: () =>
-      api<{ results: { status: string; reason?: string }[] }>(`sources/${encodeURIComponent(id)}/crawl`, {
+      api<{ results: TestCrawlResult[] }>(`sources/${encodeURIComponent(id)}/crawl`, {
         method: 'POST',
         body: {
           url: schedule.url.trim(),
@@ -140,6 +142,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
     onSuccess: (result) => {
       const accepted = result.results.filter((item) => item.status === 'accepted').length;
       const failed = result.results.filter((item) => item.status === 'failed').length;
+      setTestResults(result.results);
       toast.success(`Đã chạy thử: ${accepted} trang được nhận${failed ? `, ${failed} trang lỗi` : ''}.`);
       counts.refetch();
       source.refetch();
@@ -237,6 +240,33 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
                 <span className='text-muted-foreground text-sm'>Lịch tự động đang tắt</span>
               )}
             </div>
+            {testResults && (
+              <div className='grid gap-2 rounded-lg border p-3'>
+                <div className='flex items-center justify-between gap-3'>
+                  <h3 className='text-sm font-medium'>Kết quả chạy thử</h3>
+                  <span className='text-muted-foreground text-xs'>{testResults.length} trang</span>
+                </div>
+                <div className='divide-y rounded-md border text-sm'>
+                  {testResults.map((result) => (
+                    <div key={`${result.url}-${result.title}`} className='grid gap-1 px-3 py-2'>
+                      <details>
+                        <summary className='cursor-pointer font-medium'>{result.title || result.url}</summary>
+                        <div className='bg-muted/40 mt-2 max-h-64 overflow-auto rounded-md p-3 whitespace-pre-wrap text-xs'>
+                          {result.content || 'Không có nội dung đọc được.'}
+                        </div>
+                      </details>
+                      <div className='text-muted-foreground break-all text-xs'>
+                        {result.url} ·{' '}
+                        <span className={result.status === 'accepted' ? 'text-success' : result.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}>
+                          {result.status}
+                        </span>
+                        {result.reason ? ` · ${result.reason}` : ''}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {scheduleHistory.length > 0 && (
               <div className='grid gap-2'>
                 <h3 className='text-sm font-medium'>Lịch sử cấu hình</h3>

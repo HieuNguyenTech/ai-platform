@@ -97,7 +97,7 @@ export class AdminArticlesController {
     const maxPages = mode === 'site' ? Math.min(Math.max(Number(body.maxPages) || 10, 1), MAX_CRAWL_PAGES) : 1;
     const category = isStr(body.category) && body.category.trim() ? body.category.trim() : null;
     const tags = Array.isArray(body.tags) ? body.tags.filter(isStr).map((t) => t.trim()).filter(Boolean) : [];
-    const results: { url: string; title: string; status: string; reason?: string }[] = [];
+    const results: { url: string; title: string; content: string; status: string; reason?: string }[] = [];
     const { skipped } = await crawl(body.url.trim(), { mode, maxPages }, async (page) => {
       const now = new Date();
       const item = {
@@ -112,9 +112,9 @@ export class AdminArticlesController {
         version: now.getTime(),
       };
       const [r] = await this.ingestion.ingest(source, WEB_SOURCE_TYPE, [item]);
-      results.push({ url: page.url, title: page.title, ...r });
+      results.push({ url: page.url, title: page.title, content: page.html, ...r });
     });
-    for (const s of skipped) results.push({ url: s.url, title: '', status: 'failed', reason: s.reason });
+    for (const s of skipped) results.push({ url: s.url, title: '', content: '', status: 'failed', reason: s.reason });
     return { results };
   }
 
