@@ -22,6 +22,9 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
   const [maxPages, setMaxPages] = useState('10');
   const [category, setCategory] = useState('');
   const [tags, setTags] = useState('');
+  const [autoCron, setAutoCron] = useState(false);
+  const [cronTime, setCronTime] = useState('02:00');
+  const [cronDate, setCronDate] = useState('');
   const [results, setResults] = useState<Result[] | null>(null);
 
   const close = () => {
@@ -33,7 +36,13 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
     mutationFn: () =>
       api<{ results: Result[] }>(`sources/${encodeURIComponent(sourceId)}/crawl`, {
         method: 'POST',
-        body: { url: url.trim(), mode, maxPages: Number(maxPages) || 10, category: category.trim() || undefined, tags: splitList(tags) }
+        body: {
+          url: url.trim(), mode, maxPages: Number(maxPages) || 10,
+          category: category.trim() || undefined, tags: splitList(tags),
+          autoCron,
+          cronTime,
+          cronDate: cronDate ? new Date(`${cronDate}T${cronTime}`).toISOString() : undefined
+        }
       }),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ['articles', sourceId] });
@@ -98,6 +107,27 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
               <FormField label='Thẻ' htmlFor='crawl-tags' optional>
                 <Input id='crawl-tags' value={tags} onChange={(e) => setTags(e.target.value)} placeholder='lúa, ngô' />
               </FormField>
+            </div>
+            <div className='grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-[1fr_180px_180px]'>
+              <label className='flex items-center gap-2 text-sm'>
+                <input
+                  type='checkbox'
+                  checked={autoCron}
+                  onChange={(e) => setAutoCron(e.target.checked)}
+                  className='size-4'
+                />
+                Tự động chạy cron job mỗi ngày
+              </label>
+              {autoCron && (
+                <>
+                  <FormField label='Ngày bắt đầu' htmlFor='crawl-cron-date'>
+                    <Input id='crawl-cron-date' type='date' value={cronDate} onChange={(e) => setCronDate(e.target.value)} />
+                  </FormField>
+                  <FormField label='Thời gian quét' htmlFor='crawl-cron-time' hint='Theo múi giờ máy chủ'>
+                    <Input id='crawl-cron-time' type='time' value={cronTime} onChange={(e) => setCronTime(e.target.value)} />
+                  </FormField>
+                </>
+              )}
             </div>
             <p className='text-muted-foreground text-xs'>
               Chỉ lấy website công khai, tuân theo robots.txt. Hãy chắc bạn có quyền dùng nội dung đó. Lấy lại cùng địa chỉ sẽ cập nhật bài cũ.
