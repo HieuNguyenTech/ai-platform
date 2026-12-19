@@ -30,6 +30,8 @@ export interface AppConfig {
   maxBodyMb: number;
   signatureWindowSec: number;
   difyBaseUrl: string;
+  /** API key của Workflow Dify dùng chung để review/extract dữ liệu crawl. */
+  difyReviewWorkflowApiKey: string;
   encryptionKey: string;
   publicBaseUrl: string;
   chatRateLimitPerMin: number;
@@ -87,6 +89,7 @@ export function getConfig(): AppConfig {
     maxBodyMb: num(e.MAX_BODY_MB, 5),
     signatureWindowSec: num(e.SIGNATURE_WINDOW_SEC, 300),
     difyBaseUrl: (e.DIFY_BASE_URL ?? '').replace(/\/+$/, ''),
+    difyReviewWorkflowApiKey: e.DIFY_REVIEW_WORKFLOW_API_KEY ?? '',
     encryptionKey: e.ENCRYPTION_KEY ?? '',
     publicBaseUrl: (e.PUBLIC_BASE_URL ?? 'http://localhost:3100').replace(/\/+$/, ''),
     chatRateLimitPerMin: Math.max(1, num(e.CHAT_RATE_LIMIT_PER_MIN, 20)),

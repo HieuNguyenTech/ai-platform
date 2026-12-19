@@ -41,10 +41,25 @@ export class SourcesService {
   async get(sourceId: string) {
     const { rows } = await this.pool.query(
       `SELECT source_id AS "sourceId", name, status, created_at AS "createdAt",
+              review_enabled AS "reviewEnabled", review_prompt AS "reviewPrompt",
+              extraction_schema AS "extractionSchema", review_prompt_version AS "reviewPromptVersion",
               storage_limit_bytes::float8 AS "storageLimitBytes",
               ${sourceUsageSql('sources')} AS "sizeBytes"
          FROM sources WHERE source_id = $1`,
       [sourceId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async updateReview(sourceId: string, input: { enabled: boolean; prompt: string | null; schema: unknown }) {
+    const { rows } = await this.pool.query(
+      `UPDATE sources
+          SET review_enabled=$2, review_prompt=$3, extraction_schema=$4::jsonb,
+              review_prompt_version=CASE WHEN review_prompt IS DISTINCT FROM $3 THEN review_prompt_version+1 ELSE review_prompt_version END
+        WHERE source_id=$1
+        RETURNING source_id AS "sourceId", review_enabled AS "reviewEnabled", review_prompt AS "reviewPrompt",
+                  extraction_schema AS "extractionSchema", review_prompt_version AS "reviewPromptVersion"`,
+      [sourceId, input.enabled, input.prompt, JSON.stringify(input.schema ?? {})],
     );
     return rows[0] ?? null;
   }

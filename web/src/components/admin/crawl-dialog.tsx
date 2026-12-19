@@ -25,6 +25,7 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
   const [autoCron, setAutoCron] = useState(false);
   const [cronTime, setCronTime] = useState('02:00');
   const [cronDate, setCronDate] = useState('');
+  const [reviewPrompt, setReviewPrompt] = useState('');
   const [results, setResults] = useState<Result[] | null>(null);
 
   const close = () => {
@@ -41,7 +42,8 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
           category: category.trim() || undefined, tags: splitList(tags),
           autoCron,
           cronTime,
-          cronDate: cronDate ? new Date(`${cronDate}T${cronTime}`).toISOString() : undefined
+          cronDate: cronDate ? new Date(`${cronDate}T${cronTime}`).toISOString() : undefined,
+          reviewPrompt: reviewPrompt.trim() || undefined
         }
       }),
     onSuccess: (r) => {
@@ -108,7 +110,7 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
                 <Input id='crawl-tags' value={tags} onChange={(e) => setTags(e.target.value)} placeholder='lúa, ngô' />
               </FormField>
             </div>
-            <div className='grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-[1fr_180px_180px]'>
+            <div className='grid gap-3 rounded-lg border bg-muted/20 p-3'>
               <label className='flex items-center gap-2 text-sm'>
                 <input
                   type='checkbox'
@@ -116,19 +118,39 @@ export function CrawlDialog({ sourceId, open, onClose }: { sourceId: string; ope
                   onChange={(e) => setAutoCron(e.target.checked)}
                   className='size-4'
                 />
-                Tự động chạy cron job mỗi ngày
+                Bật lịch tự động quét website
               </label>
               {autoCron && (
-                <>
+                <div className='grid gap-3 sm:grid-cols-[180px_180px_1fr]'>
                   <FormField label='Ngày bắt đầu' htmlFor='crawl-cron-date'>
                     <Input id='crawl-cron-date' type='date' value={cronDate} onChange={(e) => setCronDate(e.target.value)} />
                   </FormField>
                   <FormField label='Thời gian quét' htmlFor='crawl-cron-time' hint='Theo múi giờ máy chủ'>
                     <Input id='crawl-cron-time' type='time' value={cronTime} onChange={(e) => setCronTime(e.target.value)} />
                   </FormField>
-                </>
+                  <div className='flex items-end pb-2 text-sm'>
+                    {cronDate
+                      ? <span className='text-muted-foreground'>Lịch đã chọn: <strong className='text-foreground'>{new Date(`${cronDate}T${cronTime}`).toLocaleString('vi-VN')}</strong></span>
+                      : <span className='text-muted-foreground'>Hãy chọn ngày và giờ bắt đầu quét.</span>}
+                  </div>
+                </div>
               )}
             </div>
+            <FormField
+              label='Prompt hướng dẫn AI review'
+              htmlFor='crawl-review-prompt'
+              optional
+              hint='Mô tả loại thông tin cần giữ, cách chuẩn hóa và dữ liệu cần loại bỏ.'
+            >
+              <textarea
+                id='crawl-review-prompt'
+                value={reviewPrompt}
+                onChange={(e) => setReviewPrompt(e.target.value)}
+                rows={4}
+                className='border-input bg-background placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 w-full rounded-md border px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-[3px]'
+                placeholder='Ví dụ: Đây là dữ liệu nông nghiệp. Giữ lại thông tin về cây trồng, sâu bệnh, kỹ thuật canh tác, giá nông sản và thời vụ. Loại bỏ quảng cáo, menu, tin không liên quan và nội dung trùng lặp. Chuẩn hóa đơn vị giá, diện tích và ngày tháng.'
+              />
+            </FormField>
             <p className='text-muted-foreground text-xs'>
               Chỉ lấy website công khai, tuân theo robots.txt. Hãy chắc bạn có quyền dùng nội dung đó. Lấy lại cùng địa chỉ sẽ cập nhật bài cũ.
             </p>
