@@ -208,23 +208,12 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
             <p className='text-muted-foreground text-xs'>Lưu ý: cấu hình này mới lưu ở trình duyệt hiện tại. Để chạy cron phía server và dùng AI thật, backend cần endpoint schedule/worker dùng chung cấu hình này.</p>
           </section>
             </TabsContent>
-          </Tabs>
           <CrawlDialog sourceId={s.sourceId} open={crawling} onClose={() => setCrawling(false)} />
           <ImportDialog
             sourceId={s.sourceId}
             open={importing}
             onClose={() => setImporting(false)}
           />
-          <Tabs defaultValue='keys' className='gap-6'>
-            <TabsList variant='line' className='border-b'>
-              <TabsTrigger value='articles'>
-                Tài liệu
-                <Badge variant='secondary' className='tabular-nums'>
-                  {counts.data ? formatNumber(totalOf(counts.data)) : '–'}
-                </Badge>
-              </TabsTrigger>
-              <TabsTrigger value='keys'>Khóa và tích hợp</TabsTrigger>
-            </TabsList>
             <TabsContent value='articles' className='rounded-xl border p-5'>
               <SourceArticles sourceId={s.sourceId} counts={counts.data} />
             </TabsContent>
