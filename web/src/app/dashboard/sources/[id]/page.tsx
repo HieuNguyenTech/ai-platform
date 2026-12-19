@@ -74,6 +74,15 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
     window.setTimeout(() => setSaved(false), 2000);
   };
 
+  const disableSchedule = () => {
+    if (!s?.sourceId) return;
+    const disabled = { ...schedule, enabled: false };
+    localStorage.setItem(`crawl-schedule:${s.sourceId}`, JSON.stringify(disabled));
+    setSchedule(disabled);
+    setSaved(true);
+    window.setTimeout(() => setSaved(false), 2000);
+  };
+
   return (
     <>
       <PageHeader
@@ -110,6 +119,13 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
             used={s.sizeBytes ?? 0}
             limit={s.storageLimitBytes ?? null}
           />
+          <Tabs defaultValue='articles' className='gap-6'>
+            <TabsList variant='line' className='border-b'>
+              <TabsTrigger value='articles'>Tài liệu</TabsTrigger>
+              <TabsTrigger value='schedule'>Lịch tự động</TabsTrigger>
+              <TabsTrigger value='keys'>Khóa và tích hợp</TabsTrigger>
+            </TabsList>
+            <TabsContent value='schedule'>
           <section className='grid gap-4 rounded-xl border p-5'>
             <div>
               <h2 className='font-medium'>Tự động crawl và lọc dữ liệu</h2>
@@ -128,9 +144,22 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
               <label className='flex items-center gap-2'><input type='checkbox' checked={schedule.aiReview} onChange={(e) => setSchedule({ ...schedule, aiReview: e.target.checked })} /> AI review: loại nội dung rác, quảng cáo, trang không có giá trị trước khi đưa vào knowledge base</label>
               <label className='flex items-center gap-2'><input type='checkbox' checked={schedule.keepDailyVersions} onChange={(e) => setSchedule({ ...schedule, keepDailyVersions: e.target.checked })} /> Giữ bản ghi theo ngày: dữ liệu giống nhau sẽ gộp, nhưng thay đổi như giá hôm nay khác hôm qua sẽ tạo version mới</label>
             </div>
-            <div><Button variant='outline' onClick={saveSchedule}>{saved ? 'Đã lưu' : 'Lưu cấu hình lịch'}</Button></div>
+            <div className='flex flex-wrap items-center gap-2'>
+              <Button variant='outline' onClick={saveSchedule}>
+                {saved ? 'Đã lưu' : 'Lưu cấu hình lịch'}
+              </Button>
+              {schedule.enabled ? (
+                <Button variant='destructive' onClick={disableSchedule}>
+                  Tắt lịch tự động
+                </Button>
+              ) : (
+                <span className='text-muted-foreground text-sm'>Lịch tự động đang tắt</span>
+              )}
+            </div>
             <p className='text-muted-foreground text-xs'>Lưu ý: cấu hình này mới lưu ở trình duyệt hiện tại. Để chạy cron phía server và dùng AI thật, backend cần endpoint schedule/worker dùng chung cấu hình này.</p>
           </section>
+            </TabsContent>
+          </Tabs>
           <CrawlDialog sourceId={s.sourceId} open={crawling} onClose={() => setCrawling(false)} />
           <ImportDialog
             sourceId={s.sourceId}
