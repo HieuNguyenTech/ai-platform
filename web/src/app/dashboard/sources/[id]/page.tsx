@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { formatNumber, formatDate } from '@/lib/format';
 
@@ -30,7 +31,7 @@ type CrawlSchedule = {
   keepDailyVersions: boolean;
 };
 
-type CrawlScheduleRecord = CrawlSchedule & { id: string; savedAt: string };
+type CrawlScheduleRecord = CrawlSchedule & { id: string; savedAt: string; run_count?: number; last_run_at?: string | null };
 type TestCrawlResult = { url: string; title: string; content: string; status: string; reason?: string };
 
 const defaultSchedule: CrawlSchedule = {
@@ -63,6 +64,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
   const [schedule, setSchedule] = useState<CrawlSchedule>(defaultSchedule);
   const [scheduleHistory, setScheduleHistory] = useState<CrawlScheduleRecord[]>([]);
   const [testResults, setTestResults] = useState<TestCrawlResult[] | null>(null);
+  const [selectedSchedule, setSelectedSchedule] = useState<CrawlScheduleRecord | null>(null);
   const [saved, setSaved] = useState(false);
   const s = source.data;
   const active = s?.status === 'active';
@@ -85,6 +87,8 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
       aiReview: row.ai_review ?? row.aiReview,
       reviewPrompt: row.review_prompt ?? row.reviewPrompt ?? '',
       keepDailyVersions: row.keep_daily_versions ?? row.keepDailyVersions
+      ,run_count: row.run_count ?? row.runCount
+      ,last_run_at: row.last_run_at ?? row.lastRunAt
     }));
     setScheduleHistory(history);
     setSchedule({ ...defaultSchedule, ...history[history.length - 1] });
@@ -287,11 +291,16 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
                 <div className='divide-y rounded-md border text-sm'>
                   {[...scheduleHistory].reverse().map((record) => (
                     <div key={record.id} className='flex items-center justify-between gap-3 px-3 py-2'>
-                      <span>{new Date(record.savedAt).toLocaleString('vi-VN')}</span>
-                      <span className='flex items-center gap-2'>
+                      <div className='min-w-0'>
+                        <div>{new Date(record.savedAt).toLocaleString('vi-VN')}</div>
+                        <div className='text-muted-foreground truncate text-xs'>{record.url || 'Chưa có URL'}</div>
+                      </div>
+                      <span className='flex shrink-0 items-center gap-2'>
                         <span className={record.enabled ? 'text-success' : 'text-muted-foreground'}>
                           {record.enabled ? 'Đang bật' : 'Đã tắt'}
                         </span>
+                        <span className='text-muted-foreground text-xs'>{record.run_count ?? 0} lần chạy</span>
+                        <Button size='sm' variant='outline' onClick={() => setSelectedSchedule(record)}>Chi tiết</Button>
                         {record.enabled && (
                           <Button size='sm' variant='destructive' onClick={() => disableScheduleRecord(record)}>
                             Tắt tự động
@@ -320,6 +329,29 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
               <DocsSection s={s} />
             </TabsContent>
           </Tabs>
+          <Dialog open={!!selectedSchedule} onOpenChange={(open) => !open && setSelectedSchedule(null)}>
+            <DialogContent className='max-h-[90dvh] overflow-y-auto sm:max-w-2xl'>
+              <DialogHeader>
+                <DialogTitle>Chi tiết cấu hình lịch</DialogTitle>
+                <DialogDescription>Toàn bộ cấu hình và trạng thái chạy của bản ghi này.</DialogDescription>
+              </DialogHeader>
+              {selectedSchedule && (
+                <div className='grid gap-4 text-sm'>
+                  <dl className='grid grid-cols-2 gap-3 rounded-lg border p-4'>
+                    <div><dt className='text-muted-foreground'>Trạng thái</dt><dd>{selectedSchedule.enabled ? 'Đang bật' : 'Đã tắt'}</dd></div>
+                    <div><dt className='text-muted-foreground'>Thời điểm lưu</dt><dd>{new Date(selectedSchedule.savedAt).toLocaleString('vi-VN')}</dd></div>
+                    <div><dt className='text-muted-foreground'>Chu kỳ</dt><dd>{selectedSchedule.days}</dd></div>
+                    <div><dt className='text-muted-foreground'>Giờ chạy</dt><dd>{selectedSchedule.time}</dd></div>
+                    <div><dt className='text-muted-foreground'>Số trang tối đa</dt><dd>{selectedSchedule.maxPages}</dd></div>
+                    <div><dt className='text-muted-foreground'>Số lần chạy</dt><dd>{selectedSchedule.run_count ?? 0}</dd></div>
+                    <div className='col-span-2'><dt className='text-muted-foreground'>URL</dt><dd className='break-all'>{selectedSchedule.url || 'Chưa có URL'}</dd></div>
+                  </dl>
+                  <div><div className='text-muted-foreground mb-1'>Prompt review</div><pre className='bg-muted/40 whitespace-pre-wrap rounded-lg border p-3 text-xs'>{selectedSchedule.reviewPrompt || 'Không có prompt riêng.'}</pre></div>
+                  <div className='text-muted-foreground text-xs'>AI review: {selectedSchedule.aiReview ? 'Bật' : 'Tắt'} · Giữ version theo ngày: {selectedSchedule.keepDailyVersions ? 'Có' : 'Không'} · Lần chạy gần nhất: {selectedSchedule.last_run_at ? new Date(selectedSchedule.last_run_at).toLocaleString('vi-VN') : 'Chưa chạy'}</div>
+                </div>
+              )}
+            </DialogContent>
+          </Dialog>
         </>
       )}
     </>

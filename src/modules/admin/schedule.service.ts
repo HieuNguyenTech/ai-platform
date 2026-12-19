@@ -29,7 +29,7 @@ export class CrawlScheduleService implements OnApplicationBootstrap, OnApplicati
     return rows[0];
   }
 
-  async list(sourceId: string) { return (await this.pool.query(`SELECT * FROM crawl_schedules WHERE source_id=$1 ORDER BY created_at DESC`, [sourceId])).rows; }
+  async list(sourceId: string) { return (await this.pool.query(`SELECT s.*, COUNT(r.id)::int AS run_count, MAX(r.started_at) AS last_run_at FROM crawl_schedules s LEFT JOIN crawl_schedule_runs r ON r.schedule_id=s.id WHERE s.source_id=$1 GROUP BY s.id ORDER BY s.created_at DESC`, [sourceId])).rows; }
 
   async disable(id: string) { return (await this.pool.query(`UPDATE crawl_schedules SET enabled=FALSE, updated_at=NOW() WHERE id=$1 RETURNING *`, [id])).rows[0] ?? null; }
 
