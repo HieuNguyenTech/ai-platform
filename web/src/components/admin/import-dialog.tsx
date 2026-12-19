@@ -20,7 +20,6 @@ type Doc = {
   format?: 'text' | 'markdown' | 'html';
   file?: { name: string; data: string };
   dealerList?: boolean;
-  language?: string;
   category?: string;
   tags?: string[];
 };
@@ -73,7 +72,6 @@ export function ImportDialog({ sourceId, open, onClose }: { sourceId: string; op
   const [results, setResults] = useState<Result[] | null>(null);
   const input = useRef<HTMLInputElement>(null);
   // Thông tin chung cho mọi tài liệu của lần nhập này.
-  const [language, setLanguage] = useState('vi');
   const [category, setCategory] = useState('');
   const [tags, setTags] = useState('');
   // Soạn trực tiếp
@@ -94,7 +92,7 @@ export function ImportDialog({ sourceId, open, onClose }: { sourceId: string; op
 
   const run = useMutation({
     mutationFn: async () => {
-      const common = { language, category: category.trim() || undefined, tags: splitList(tags) };
+      const common = { category: category.trim() || undefined, tags: splitList(tags) };
       const send = (doc: Doc): Promise<Result> =>
         api<{ results: Result[] }>(`sources/${encodeURIComponent(sourceId)}/import`, {
           method: 'POST',
@@ -304,13 +302,7 @@ export function ImportDialog({ sourceId, open, onClose }: { sourceId: string; op
                 <h3 className='text-sm font-medium'>Thông tin chung</h3>
                 <p className='text-muted-foreground text-xs'>Áp dụng cho mọi tài liệu của lần nhập này.</p>
               </div>
-              <div className='grid gap-4 sm:grid-cols-3'>
-                <FormField label='Ngôn ngữ' htmlFor='doc-lang'>
-                  <NativeSelect id='doc-lang' value={language} onChange={(e) => setLanguage(e.target.value)}>
-                    <NativeSelectOption value='vi'>Tiếng Việt</NativeSelectOption>
-                    <NativeSelectOption value='en'>English</NativeSelectOption>
-                  </NativeSelect>
-                </FormField>
+              <div className='grid gap-4 sm:grid-cols-2'>
                 <FormField label='Danh mục' htmlFor='doc-cat' optional>
                   <Input id='doc-cat' value={category} onChange={(e) => setCategory(e.target.value)} placeholder='Quy trình canh tác' />
                 </FormField>

@@ -153,6 +153,7 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
           url: schedule.url.trim(),
           mode: 'site',
           maxPages: schedule.maxPages,
+          preview: true,
           reviewPrompt: schedule.reviewPrompt.trim() || undefined,
           aiReview: schedule.aiReview
         }
@@ -162,8 +163,6 @@ export default function SourceDetailPage({ params }: { params: Promise<{ id: str
       const failed = result.results.filter((item) => item.status === 'failed').length;
       setTestResults(result.results);
       toast.success(`Đã chạy thử: ${accepted} trang được nhận${failed ? `, ${failed} trang lỗi` : ''}.`);
-      counts.refetch();
-      source.refetch();
     },
     onError: (error) => toast.error(error.message)
   });

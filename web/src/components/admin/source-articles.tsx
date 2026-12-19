@@ -21,10 +21,10 @@ export const KIND_LABEL: Record<ArticleKind, { label: string; tone: 'info' | 'su
   faq: { label: 'FAQ', tone: 'info' }
 };
 
-/** Danh sách bài của một nguồn: tìm kiếm, lọc loại/trạng thái/ngôn ngữ, sắp xếp, phân trang (trên URL). */
+/** Danh sách bài của một nguồn: tìm kiếm, lọc loại/trạng thái, sắp xếp, phân trang (trên URL). */
 export function SourceArticles({ sourceId, counts }: { sourceId: string; counts?: Record<ArticleKind, number> }) {
   const router = useRouter();
-  const list = useListParams({ filterKeys: ['kind', 'status', 'language'] });
+  const list = useListParams({ filterKeys: ['kind', 'status'] });
   const articles = useQuery({
     queryKey: ['articles', sourceId, list.query],
     queryFn: () => api<Paginated<ArticleRow>>(`sources/${encodeURIComponent(sourceId)}/articles?${list.query}`),
@@ -63,15 +63,6 @@ export function SourceArticles({ sourceId, counts }: { sourceId: string; counts?
             value={list.filters.status}
             onChange={(status) => list.set({ status })}
           />
-          <FilterSelect
-            label='Mọi ngôn ngữ'
-            items={[
-              { value: 'vi', label: 'Tiếng Việt' },
-              { value: 'en', label: 'English' }
-            ]}
-            value={list.filters.language}
-            onChange={(language) => list.set({ language })}
-          />
         </>
       }
       empty={{ icon: Icons.post, title: 'Nguồn này chưa có tài liệu nào', description: 'Lấy từ website, nhập thủ công hoặc tích hợp đồng bộ ở tab “Khóa và tài liệu”.' }}
@@ -102,7 +93,6 @@ export function SourceArticles({ sourceId, counts }: { sourceId: string; counts?
             return <StatusBadge label={k.label} tone={k.tone} />;
           }
         },
-        { id: 'lang', header: 'Ngôn ngữ', sortKey: 'language', cell: (a) => <span className='uppercase'>{a.language}</span> },
         { id: 'status', header: 'Trạng thái', sortKey: 'status', cell: (a) => <StatusBadge status={a.status} /> },
         {
           id: 'vis',
