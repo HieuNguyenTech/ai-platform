@@ -28,6 +28,7 @@ import { api, type ChatSettings, type Collection } from '@/lib/api';
 import { formatBytes, formatNumber, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ChannelConnectionSettings } from '@/components/admin/channel-connection-settings';
+import { ZaloConnectionForm } from '@/components/admin/zalo-connection-form';
 
 const CHAT_TAB_VALUES: string[] = CHAT_TABS.map((t) => t.value);
 
@@ -294,7 +295,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
             </TabsContent>
 
             <TabsContent value='channels'>
-              <ChannelConnectionSettings slug={slug} />
+              <ZaloConnectionForm slug={slug} />
             </TabsContent>
 
             {chat.error && <p className='text-destructive text-sm'>{chat.error.message}</p>}
