@@ -19,8 +19,9 @@ import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { TenantsModule } from "./modules/tenants/tenants.module";
 import { ToolsModule } from "./modules/tools/tools.module";
 import { EvaluationModule } from './modules/evaluation/evaluation.module';
+import { EngagementModule } from './modules/engagement/engagement.module';
 
 @Module({
-  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule, ChatModule, MediaModule, TrainingModule, EvaluationModule, ToolsModule, DealersModule, MemoryModule, TenantsModule, AnalyticsModule, QuestionsModule],
+  imports: [DbModule, AuthModule, ArticlesModule, CollectionsModule, IngestionModule, SearchModule, McpModule, ExternalKnowledgeModule, ContentViewModule, AdminModule, ChatModule, MediaModule, TrainingModule, EvaluationModule, ToolsModule, DealersModule, MemoryModule, TenantsModule, AnalyticsModule, QuestionsModule, EngagementModule],
 })
 export class AppModule {}

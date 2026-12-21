@@ -22,6 +22,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { title: 'Chatbot', url: '/dashboard/collections', icon: Icons.robot },
       { title: 'Hội thoại', url: '/dashboard/chat', icon: Icons.messages },
+      { title: 'Customer Engagement', url: '/dashboard/engagement', icon: Icons.messages },
       { title: 'Chưa trả lời được', url: '/dashboard/unanswered', icon: Icons.help },
       { title: 'Câu hỏi gợi ý', url: '/dashboard/questions', icon: Icons.sparkles },
       { title: 'Huấn luyện bot', url: '/dashboard/training', icon: Icons.school },
