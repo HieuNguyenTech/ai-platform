@@ -99,6 +99,8 @@ const RULES: { re: RegExp; check: Check }[] = [
   { re: /^audit$/, check: allow },
   // Thống kê
   { re: /^analytics(\/.*)?$/, check: (_m, c) => optSlug(c, c.query.slug) },
+  // Customer Engagement: các service tự lọc theo tenant_id hoặc collection thuộc tenant.
+  { re: /^engagement(\/.*)?$/, check: allow },
 ];
 
 /** Ném 403/404 nếu tài khoản thuộc doanh nghiệp không được phép gọi route này. Tài khoản nền tảng (tenantId null) luôn qua. */
