@@ -1,0 +1,11 @@
+-- Customer Engagement mở rộng trên chat hiện hữu; không tạo kho hội thoại thứ hai.
+ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'open', ADD COLUMN IF NOT EXISTS assigned_user_id UUID REFERENCES users(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS handover_mode VARCHAR(10) NOT NULL DEFAULT 'ai', ADD COLUMN IF NOT EXISTS handover_reason TEXT;
+ALTER TABLE chat_conversations ADD COLUMN IF NOT EXISTS contact_id UUID;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS sender_type VARCHAR(10) NOT NULL DEFAULT 'customer', ADD COLUMN IF NOT EXISTS sender_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS chat_conversations_inbox_idx ON chat_conversations(collection_slug,status,updated_at DESC);
+CREATE TABLE IF NOT EXISTS contacts (id UUID PRIMARY KEY, tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE, name VARCHAR(200), phone VARCHAR(50), email VARCHAR(200), anonymous BOOLEAN NOT NULL DEFAULT TRUE, metadata JSONB NOT NULL DEFAULT '{}', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE TABLE IF NOT EXISTS contact_identities (id UUID PRIMARY KEY, contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE, channel VARCHAR(20) NOT NULL, external_id VARCHAR(200) NOT NULL, profile JSONB NOT NULL DEFAULT '{}', UNIQUE(channel,external_id));
+DO $$ BEGIN ALTER TABLE chat_conversations ADD CONSTRAINT chat_conversations_contact_fk FOREIGN KEY(contact_id) REFERENCES contacts(id) ON DELETE SET NULL; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+CREATE TABLE IF NOT EXISTS conversation_notes (id UUID PRIMARY KEY, conversation_id UUID NOT NULL REFERENCES chat_conversations(id) ON DELETE CASCADE, user_id UUID REFERENCES users(id) ON DELETE SET NULL, content TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE TABLE IF NOT EXISTS conversation_events (id BIGSERIAL PRIMARY KEY, conversation_id UUID NOT NULL REFERENCES chat_conversations(id) ON DELETE CASCADE, actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL, event_type VARCHAR(50) NOT NULL, data JSONB NOT NULL DEFAULT '{}', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE INDEX IF NOT EXISTS conversation_events_time_idx ON conversation_events(conversation_id,created_at DESC);

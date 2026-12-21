@@ -115,6 +115,12 @@ export class ChatService {
   async *chat(args: ChatArgs, signal: AbortSignal): AsyncGenerator<ChatEvent> {
     const started = Date.now();
     const conv = await this.resolveConversation(args);
+    await this.ensureContact(conv.id, args);
+    const handover = await this.pool.query(`SELECT handover_mode FROM chat_conversations WHERE id=$1`, [conv.id]);
+    if (handover.rows[0]?.handover_mode === 'human') {
+      yield { type: 'error', message: 'Hội thoại đang được nhân viên tiếp quản.' };
+      return;
+    }
     const messageId = randomUUID();
     await this.pool.query(
       `INSERT INTO chat_messages (id, conversation_id, collection_slug, query, ip) VALUES ($1,$2,$3,$4,$5)`,
@@ -287,6 +293,22 @@ export class ChatService {
       [id, args.slug, args.userRef, args.channel, args.origin ?? null],
     );
     return { id, difyConversationId: null as string | null };
+  }
+
+  private async ensureContact(conversationId: string, args: ChatArgs) {
+    const key = `${args.channel}:${args.userRef}`.slice(0, 200);
+    const tenant = await this.pool.query(`SELECT k.tenant_id FROM chat_conversations x JOIN collections k ON k.slug=x.collection_slug WHERE x.id=$1`, [conversationId]);
+    const tenantId = tenant.rows[0]?.tenant_id ?? null;
+    const found = await this.pool.query(`SELECT c.id FROM contact_identities i JOIN contacts c ON c.id=i.contact_id WHERE i.channel=$1 AND i.external_id=$2`, [args.channel, key]);
+    let contactId = found.rows[0]?.id as string | undefined;
+    if (!contactId) {
+      contactId = randomUUID();
+      await this.pool.query(`INSERT INTO contacts(id,tenant_id,anonymous,metadata) VALUES($1,$2,TRUE,$3)`, [contactId, tenantId, JSON.stringify({ source: args.channel })]);
+      await this.pool.query(`INSERT INTO contact_identities(id,contact_id,channel,external_id) VALUES($1,$2,$3,$4)`, [randomUUID(), contactId, args.channel, key]);
+    } else {
+      await this.pool.query(`UPDATE contacts SET updated_at=NOW() WHERE id=$1`, [contactId]);
+    }
+    await this.pool.query(`UPDATE chat_conversations SET contact_id=$2 WHERE id=$1 AND contact_id IS NULL`, [conversationId, contactId]);
   }
 
   private callDify(args: ChatArgs, difyConversationId: string | null, signal: AbortSignal) {
