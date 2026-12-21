@@ -32,6 +32,18 @@ const CHAT_TAB_VALUES: string[] = CHAT_TABS.map((t) => t.value);
 
 type Step = { ok: boolean; title: string; hint: string; tab: string; optional?: boolean };
 
+function ChannelConnections() {
+  const qc = useQueryClient();
+  const channels = useQuery({ queryKey: ['engagement-channels'], queryFn: () => api<any[]>('engagement/channels') });
+  const [channel, setChannel] = useState('telegram');
+  const [name, setName] = useState('');
+  const [account, setAccount] = useState('');
+  const [secret, setSecret] = useState('');
+  const [saving, setSaving] = useState(false);
+  async function save(e: React.FormEvent) { e.preventDefault(); setSaving(true); try { await api('engagement/channels', { method: 'POST', body: { channel, name, externalAccountId: account, credentials: secret } }); toast.success('Đã lưu kết nối'); setName(''); setAccount(''); setSecret(''); qc.invalidateQueries({ queryKey: ['engagement-channels'] }); } catch (err) { toast.error((err as Error).message); } finally { setSaving(false); } }
+  return <Card className='p-5'><div className='mb-5'><h3 className='font-medium'>Kênh giao tiếp</h3><p className='text-muted-foreground text-sm'>Kết nối các kênh để đưa tin nhắn vào Inbox tập trung. Website Chat đã được tích hợp sẵn.</p></div><div className='mb-6 grid gap-3 sm:grid-cols-3'>{['zalo','facebook','telegram'].map((x) => { const count = channels.data?.filter((c) => c.channel === x).length ?? 0; return <div key={x} className='rounded-lg border p-4'><div className='flex items-center justify-between'><span className='font-medium capitalize'>{x}</span><span className={`rounded-full px-2 py-0.5 text-xs ${count ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'}`}>{count ? 'Đã kết nối' : 'Chưa kết nối'}</span></div><p className='text-muted-foreground mt-2 text-xs'>{count} tài khoản đang hoạt động</p></div>; })}</div><form onSubmit={save} className='grid gap-4 border-t pt-5'><h4 className='text-sm font-medium'>Thêm kết nối</h4><div className='grid gap-4 sm:grid-cols-2'><label className='grid gap-1.5 text-sm'>Kênh<select value={channel} onChange={e=>setChannel(e.target.value)} className='h-9 rounded-md border bg-transparent px-3'><option value='zalo'>Zalo OA</option><option value='facebook'>Facebook Messenger</option><option value='telegram'>Telegram</option></select></label><label className='grid gap-1.5 text-sm'>Tên kết nối<input value={name} onChange={e=>setName(e.target.value)} required placeholder='Ví dụ: OA chính' className='h-9 rounded-md border bg-transparent px-3'/></label><label className='grid gap-1.5 text-sm'>ID tài khoản (tùy chọn)<input value={account} onChange={e=>setAccount(e.target.value)} className='h-9 rounded-md border bg-transparent px-3'/></label><label className='grid gap-1.5 text-sm'>Access token / credentials<input type='password' value={secret} onChange={e=>setSecret(e.target.value)} required className='h-9 rounded-md border bg-transparent px-3'/></label></div><div><Button type='submit' disabled={saving}>{saving?'Đang lưu...':'Lưu kết nối'}</Button></div></form></Card>;
+}
+
 /** Việc cần làm để chatbot chạy được, bấm để nhảy tới đúng tab. Bước bắt buộc đầu tiên chưa xong được nhấn mạnh. */
 function Readiness({ steps, onGo }: { steps: Step[]; onGo: (tab: string) => void }) {
   const done = steps.filter((s) => s.ok).length;
@@ -186,6 +198,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
                     {t.label}
                   </TabsTrigger>
                 ))}
+                <TabsTrigger value='channels'>Kênh kết nối</TabsTrigger>
               </TabsList>
             </div>
 
@@ -273,6 +286,10 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
 
             <TabsContent value='memory'>
               <MemoryPanel slug={slug} />
+            </TabsContent>
+
+            <TabsContent value='channels'>
+              <ChannelConnections />
             </TabsContent>
 
             {chat.error && <p className='text-destructive text-sm'>{chat.error.message}</p>}
