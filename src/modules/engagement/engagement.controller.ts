@@ -16,4 +16,5 @@ export class EngagementController {
   @Get('contacts/:id') contact(@Param('id') id:string) { return this.service.contact(id); }
   @Put('contacts/:id') updateContact(@Param('id') id:string,@Body() b:any) { return this.service.updateContact(id,b); }
   @Get('channels') channels() { return this.service.channels(); }
+  @Post('channels') createChannel(@Body() b:any) { return this.service.createChannel(b); }
 }
