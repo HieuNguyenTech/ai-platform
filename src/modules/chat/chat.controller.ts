@@ -120,6 +120,14 @@ export class ChatController {
     return { slug, title: rt.widget.title ?? rt.name, ...rt.widget };
   }
 
+  @Get('api/v1/chat/:slug/conversations/:id')
+  @ApiHeader({ name: 'X-Widget-Key', required: true })
+  async publicConversation(@Param('slug') slug: string, @Param('id') id: string, @Query('user') user: string, @Req() req: FastifyRequest) {
+    await this.authorize(slug, req);
+    if (!/^[0-9a-f-]{36}$/i.test(id) || !USER_RE.test(user ?? '')) throw new BadRequestException('invalid conversation or user');
+    return this.chatService.publicConversation(slug, id, user);
+  }
+
   @Post('api/v1/chat/:slug')
   @ApiBody({ type: ChatBodyDto })
   @ApiHeader({ name: 'X-Widget-Key', required: false, description: 'Widget: khóa công khai pk_… (kèm Origin hợp lệ)' })

@@ -455,6 +455,25 @@
     }
     renderAll();
     list.addEventListener('scroll', function () { panel.classList.toggle('scrolled', list.scrollTop > 4); }, { passive: true });
+    function syncConversation() {
+      var conversationId = store.get(CONV_KEY);
+      if (!conversationId || busy) return;
+      fetch(BASE + '/conversations/' + encodeURIComponent(conversationId) + '?user=' + encodeURIComponent(uid), { headers: { 'x-widget-key': KEY } })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          if (!data) return;
+          var changed = false;
+          (data.messages || []).forEach(function (m) {
+            if (m.sender_type !== 'agent' || !m.answer || history.some(function (x) { return x.id === m.id; })) return;
+            history.push({ id: m.id, role: 'bot', text: m.answer, ts: m.created_at, agent: true });
+            changed = true;
+          });
+          if (data.status === 'closed') { input.disabled = true; send.disabled = true; input.placeholder = 'Cuộc hội thoại đã đóng.'; }
+          if (changed) { save(); renderAll(); }
+        }).catch(function () {});
+    }
+    setInterval(syncConversation, 3000);
+    syncConversation();
 
     /* mở / đóng */
     function setOpen(v) {

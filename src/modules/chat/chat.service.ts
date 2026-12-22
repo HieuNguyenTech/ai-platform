@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { paginated, parseList, qs } from '../../common/pagination';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
@@ -369,6 +369,25 @@ export class ChatService {
       [id],
     );
     return rows;
+  }
+
+  /** Public widget view: exposes only the conversation state and chat messages. */
+  async publicConversation(slug: string, id: string, userRef: string) {
+    const conversation = await this.pool.query(
+      `SELECT id, status, handover_mode, updated_at
+         FROM chat_conversations
+        WHERE id=$1 AND collection_slug=$2 AND user_ref=$3`,
+      [id, slug, userRef],
+    );
+    if (!conversation.rowCount) throw new NotFoundException('Conversation not found');
+    const messages = await this.pool.query(
+      `SELECT id, query, answer, sender_type, created_at
+         FROM chat_messages
+        WHERE conversation_id=$1
+        ORDER BY created_at, id`,
+      [id],
+    );
+    return { ...conversation.rows[0], messages: messages.rows };
   }
 
   async stats(slug?: string) {
