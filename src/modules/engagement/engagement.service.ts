@@ -2,8 +2,11 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { InjectPool } from '../../db/db.module';
-import { currentTenant, tenantScope } from '../../common/tenant';
+import { currentTenant, slugScope, tenantScope as rawTenantScope } from '../../common/tenant';
 import { encryptSecret } from '../../common/crypto';
+
+// Conversation ownership is scoped through collection_slug, not tenant_id.
+const tenantScope = (column: string) => column.endsWith('collection_slug') ? slugScope(column) : rawTenantScope(column);
 
 @Injectable()
 export class EngagementService {
