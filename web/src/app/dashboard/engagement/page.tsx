@@ -85,8 +85,9 @@ export default function EngagementPage() {
     <div className='flex min-h-[calc(100vh-8rem)] flex-col gap-5'>
       <header className='flex flex-wrap items-end justify-between gap-3'>
         <div>
-          <p className='text-muted-foreground text-sm'>Customer Engagement</p>
-          <h1 className='text-2xl font-semibold'>Hộp thư hội thoại</h1>
+          <p className='text-muted-foreground text-sm'>Chăm sóc khách hàng</p>
+          <h1 className='text-2xl font-semibold'>Hộp thư CSKH</h1>
+          <p className='text-muted-foreground mt-1 text-sm'>Theo dõi hội thoại và trả lời khách khi nhân viên tiếp quản thay cho chatbot.</p>
         </div>
         <div className='max-w-full overflow-x-auto rounded-lg border bg-card p-1'>
           <div className='flex w-max'>

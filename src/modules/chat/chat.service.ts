@@ -351,6 +351,7 @@ export class ChatService {
     const where = `($1::text IS NULL OR m.query ILIKE $1 OR m.answer ILIKE $1)
        AND ($2::text IS NULL OR m.collection_slug = $2) AND ($3::text IS NULL OR m.status = $3)
        AND ($4::text IS NULL OR c.channel = $4) AND ($5::uuid IS NULL OR m.conversation_id = $5::uuid)
+       AND m.sender_type <> 'agent'
        AND ${slugScope('m.collection_slug')}`;
     const conv = qs(q.conversationId);
     const params = [p.like, qs(q.slug), qs(q.status), qs(q.channel), conv && UUID_RE.test(conv) ? conv : null];
@@ -360,9 +361,9 @@ export class ChatService {
         `SELECT m.id, m.conversation_id AS "conversationId", m.collection_slug AS slug, m.query, m.answer, m.status,
                 m.error_message AS "errorMessage", m.total_tokens AS "totalTokens", m.latency_ms AS "latencyMs",
                 m.feedback, m.citations, m.created_at AS "createdAt", c.channel, c.origin, c.user_ref AS "userRef",
-                (SELECT count(*)::int FROM chat_messages x WHERE x.conversation_id = m.conversation_id) AS "turnCount",
+                (SELECT count(*)::int FROM chat_messages x WHERE x.conversation_id = m.conversation_id AND x.sender_type <> 'agent') AS "turnCount",
                 (SELECT count(*)::int FROM chat_messages x WHERE x.conversation_id = m.conversation_id
-                    AND (x.created_at, x.id) <= (m.created_at, m.id)) AS "turnNo"
+                    AND x.sender_type <> 'agent' AND (x.created_at, x.id) <= (m.created_at, m.id)) AS "turnNo"
            ${from} ORDER BY ${p.orderBy} LIMIT $6 OFFSET $7`,
         [...params, p.limit, p.offset],
       ),
@@ -375,7 +376,7 @@ export class ChatService {
     const { rows } = await this.pool.query(
       `SELECT id, query, answer, status, error_message AS "errorMessage", total_tokens AS "totalTokens",
               latency_ms AS "latencyMs", feedback, citations, created_at AS "createdAt"
-         FROM chat_messages WHERE conversation_id=$1 ORDER BY created_at`,
+         FROM chat_messages WHERE conversation_id=$1 AND sender_type <> 'agent' ORDER BY created_at`,
       [id],
     );
     return rows;
@@ -409,7 +410,7 @@ export class ChatService {
               COUNT(*) FILTER (WHERE feedback=1)::int AS "helpful",
               COUNT(*) FILTER (WHERE feedback=-1)::int AS "unhelpful"
          FROM chat_messages
-        WHERE created_at > NOW() - INTERVAL '30 days' AND ($1::text IS NULL OR collection_slug=$1) AND ${slugScope('collection_slug')}
+        WHERE created_at > NOW() - INTERVAL '30 days' AND sender_type <> 'agent' AND ($1::text IS NULL OR collection_slug=$1) AND ${slugScope('collection_slug')}
         GROUP BY collection_slug ORDER BY messages DESC`,
       [slug || null],
     );

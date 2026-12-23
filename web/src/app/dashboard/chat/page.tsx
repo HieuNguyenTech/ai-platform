@@ -254,6 +254,8 @@ export default function ChatLogPage() {
         description='Câu hỏi người dùng gửi qua widget trên website và qua API chat. Bấm một dòng để xem tin đó, xem cả cuộc trò chuyện hoặc đưa câu trả lời chưa tốt vào huấn luyện.'
       />
 
+      <p className='text-muted-foreground -mt-2 text-sm'>Nhật ký các lượt hỏi–đáp do chatbot tự động xử lý. Dùng Engagement để nhân viên tiếp quản và trả lời khách.</p>
+
       <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
         <StatCard
           icon={Icons.messages}
