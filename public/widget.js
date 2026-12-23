@@ -629,6 +629,9 @@
               if (data.conversationId) store.set(CONV_KEY, data.conversationId);
               if (data.messageId) messageId = data.messageId;
               if (data.suggestions) next = data.suggestions;
+              // Nhân viên tiếp quản chỉ ghi nhận tin nhắn của khách; widget không
+              // hiển thị nhãn hay thông báo để bot và nhân viên là một luồng chat.
+              if (type === 'done' && !answer) r.remove();
             } else if (type === 'delta' || type === 'replace') {
               answer = type === 'delta' ? answer + (data.text || '') : data.text || '';
               if (!frame) frame = requestAnimationFrame(paint);
