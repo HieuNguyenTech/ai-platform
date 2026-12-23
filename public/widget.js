@@ -492,7 +492,6 @@
     root.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen) { setOpen(false); launcher.focus(); } });
     $('.reset').onclick = function () {
       if (busy) controller && controller.abort();
-      if (!history.length) return;
       var currentConversationId = store.get(CONV_KEY);
       if (currentConversationId) {
         fetch(BASE + '/conversations/' + encodeURIComponent(currentConversationId) + '/end', {
@@ -501,6 +500,7 @@
           body: JSON.stringify({ user: uid })
         }).catch(function () {});
       }
+      if (!history.length && !currentConversationId) return;
       history = [];
       save();
       store.set(CONV_KEY, null);
