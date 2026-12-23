@@ -209,6 +209,15 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
             </div>
 
             <TabsContent value='overview' className='grid gap-5'>
+              <Card className='overflow-hidden border-primary/20 bg-gradient-to-br from-primary/10 via-background to-background'>
+                <div className='flex flex-wrap items-center justify-between gap-4 p-5'>
+                  <div className='flex min-w-0 items-center gap-3'>
+                    {s ? <BotAvatar src={s.widget.avatarUrl} color={s.widget.color ?? DEFAULT_COLOR} className='size-14 shrink-0 rounded-2xl after:rounded-2xl' /> : <Skeleton className='size-14 rounded-2xl' />}
+                    <div className='min-w-0'><p className='text-muted-foreground text-xs font-medium uppercase tracking-wide'>Trạng thái chatbot</p><h2 className='truncate text-xl font-semibold'>{c?.name ?? 'Đang tải...'}</h2><p className='text-muted-foreground truncate text-sm'>{s?.chatEnabled ? 'Sẵn sàng nhận và trả lời câu hỏi' : 'Chưa sẵn sàng hoạt động'}</p></div>
+                  </div>
+                  <div className='flex gap-2'><Button size='sm' onClick={() => setTab('chat')}>Chat thử</Button><Button size='sm' variant='outline' onClick={() => setTab('connect')}>Cấu hình</Button></div>
+                </div>
+              </Card>
               {c && s ? (
                 <Readiness steps={steps} onGo={setTab} />
               ) : (
