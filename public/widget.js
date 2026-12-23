@@ -1,5 +1,5 @@
 /*! GST AI chat widget.
- * Nhúng: <script src="https://<platform>/widget.js" data-bot="<slug>" data-key="<pk_...>" defer></script>
+ * Nhúng: <script src="https://<platform>/widget.js" data-bot="<slug>" data-key="<widget_...>" defer></script>
  * Tùy chọn: data-theme="light|dark|auto", data-api="https://<platform>" (mặc định lấy theo src), data-open="true" (mở sẵn khung chat).
  * Điều khiển từ trang: window.GSTChat.open() / .close() / .toggle() / .ask("câu hỏi").
  */

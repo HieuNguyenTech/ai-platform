@@ -138,7 +138,7 @@ export class ChatController {
 
   @Post('api/v1/chat/:slug')
   @ApiBody({ type: ChatBodyDto })
-  @ApiHeader({ name: 'X-Widget-Key', required: false, description: 'Widget: khóa công khai pk_… (kèm Origin hợp lệ)' })
+  @ApiHeader({ name: 'X-Widget-Key', required: false, description: 'Widget: khóa công khai widget_… (kèm Origin hợp lệ)' })
   @ApiSecurity('bearer')
   async chat(
     @Param('slug') slug: string,
