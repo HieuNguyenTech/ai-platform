@@ -328,7 +328,20 @@ export class ChatService {
        RETURNING id, status, closed_at`,
       [id, slug, userRef],
     );
-    if (!result.rowCount) throw new NotFoundException('Conversation không tồn tại hoặc đã kết thúc');
+    if (!result.rowCount) {
+      const existing = await this.pool.query(
+        `SELECT id, status, closed_at FROM chat_conversations
+         WHERE id=$1 AND collection_slug=$2 AND user_ref=$3 AND status='closed'`,
+        [id, slug, userRef],
+      );
+      if (existing.rowCount) return existing.rows[0];
+      throw new NotFoundException('Conversation không tồn tại');
+    }
+    await this.pool.query(
+      `INSERT INTO conversation_events(conversation_id,event_type,data)
+       VALUES($1,'customer_ended',$2::jsonb)`,
+      [id, JSON.stringify({ source: 'widget', userRef })],
+    );
     return result.rows[0];
   }
 
