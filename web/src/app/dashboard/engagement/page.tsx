@@ -14,7 +14,7 @@ type C = {
 const conversationStatus = (status: C['status']) => {
   if (status === 'closed') return { label: 'Đã đóng', className: 'bg-muted text-muted-foreground' };
   if (status === 'pending') return { label: 'Chờ xử lý', className: 'bg-amber-100 text-amber-800' };
-  return { label: 'Đang mở', className: 'bg-blue-100 text-blue-800' };
+  return { label: 'Đang hoạt động', className: 'bg-emerald-100 text-emerald-800' };
 };
 type M = {
   id: string;
@@ -98,7 +98,7 @@ export default function EngagementPage() {
           <div className='flex w-max'>
             {[
               ['all', 'Tất cả'],
-              ['open', 'Đang mở'],
+              ['open', 'Đang hoạt động'],
               ['pending', 'Chờ xử lý'],
               ['closed', 'Đã đóng']
             ].map(([v, l]) => (
