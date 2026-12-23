@@ -60,12 +60,12 @@ function ConnectionHub({ slug }: { slug: string }) {
       <button type='button' onClick={() => setSection('api')} className={cn('rounded-lg px-4 py-2.5 text-sm font-medium', section === 'api' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>API gọi trực tiếp bot</button>
     </div>
     {section === 'channels' ? <ZaloConnectionForm slug={slug} /> : <Card className='p-5'>
-      <div className='mb-5'><h3 className='font-semibold'>API gọi trực tiếp chatbot</h3><p className='text-muted-foreground mt-1 text-sm'>Dành cho website, CRM hoặc hệ thống nội bộ muốn gửi câu hỏi trực tiếp đến chatbot này.</p></div>
+      <div className='mb-5'><h3 className='font-semibold'>API gọi trực tiếp chatbot</h3><p className='text-muted-foreground mt-1 text-sm'>Frontend có thể gọi trực tiếp bằng Public Widget Key. Không cần backend trung gian và không dùng Knowledge Key.</p></div>
       <div className='grid gap-5'>
-        <div><p className='mb-2 text-sm font-medium'>Endpoint</p><CodeBlock label='POST' code={`${base}/api/v1/chat/${encodeURIComponent(slug)}`} /><p className='text-muted-foreground mt-2 text-xs'>Dùng <code>Authorization: Bearer &lt;Knowledge Key&gt;</code>. Knowledge Key được cấp trong phần quản lý chatbot.</p></div>
+        <div><p className='mb-2 text-sm font-medium'>Endpoint</p><CodeBlock label='POST' code={`${base}/api/v1/chat/${encodeURIComponent(slug)}`} /><p className='text-muted-foreground mt-2 text-xs'>Dùng header <code>X-Widget-Key: &lt;Public Widget Key&gt;</code>. Chỉ các domain đã khai báo trong Allowed Origins mới được gọi.</p></div>
         <div><p className='mb-2 text-sm font-medium'>Body JSON</p><CodeBlock label='application/json' code={'{\n  "message": "Câu hỏi của khách hàng",\n  "user": "customer-123",\n  "stream": false\n}'} /></div>
-        <div><p className='mb-2 text-sm font-medium'>Ví dụ cURL</p><CodeBlock label='curl' code={`curl -X POST "${base}/api/v1/chat/${encodeURIComponent(slug)}" ^\n  -H "Authorization: Bearer <Knowledge Key>" ^\n  -H "Content-Type: application/json" ^\n  -d "{\\"message\\":\\"Xin chào\\",\\"user\\":\\"customer-123\\",\\"stream\\":false}"`} /></div>
-        <div className='rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/20 dark:text-amber-200'>Không đưa Knowledge Key vào mã JavaScript chạy trên trình duyệt. Nếu cần nhúng website, hãy dùng mã Widget trong phần Chat và nhúng.</div>
+        <div><p className='mb-2 text-sm font-medium'>Ví dụ cURL</p><CodeBlock label='curl' code={`curl -X POST "${base}/api/v1/chat/${encodeURIComponent(slug)}" ^\n  -H "X-Widget-Key: <Public Widget Key>" ^\n  -H "Origin: https://your-site.com" ^\n  -H "Content-Type: application/json" ^\n  -d "{\\"message\\":\\"Xin chào\\",\\"user\\":\\"customer-123\\",\\"stream\\":false}"`} /></div>
+        <div className='rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/20 dark:text-amber-200'>Public Widget Key có thể xuất hiện trong browser. Hãy giới hạn Allowed Origins, không dùng key này cho quyền quản trị hoặc dữ liệu nhạy cảm.</div>
       </div>
     </Card>}
   </div>;
