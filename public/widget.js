@@ -681,6 +681,9 @@
           } else if (!failed && r.isConnected) r.remove();
           setBusy(false);
           controller = null;
+          // Lấy ngay phản hồi của nhân viên nếu họ vừa trả lời, thay vì chờ
+          // vòng polling tiếp theo. Tin nhắn đồng bộ được render tĩnh trong renderAll.
+          syncConversation();
           scroll(false);
           if (isOpen) input.focus();
         });
