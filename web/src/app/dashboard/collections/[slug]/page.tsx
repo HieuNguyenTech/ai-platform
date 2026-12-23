@@ -29,6 +29,7 @@ import { formatBytes, formatNumber, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ChannelConnectionSettings } from '@/components/admin/channel-connection-settings';
 import { ZaloConnectionForm } from '@/components/admin/zalo-connection-form';
+import { CodeBlock } from '@/components/admin/copy';
 
 const CHAT_TAB_VALUES: string[] = CHAT_TABS.map((t) => t.value);
 
@@ -48,6 +49,26 @@ function ChannelConnections({ slug }: { slug: string }) {
   const [saving, setSaving] = useState(false);
   async function save(e: React.FormEvent) { e.preventDefault(); setSaving(true); try { const credentials = channel === 'zalo' ? JSON.stringify({ appId, appSecret, oaSecretKey, refreshToken }) : secret; await api('engagement/channels', { method: 'POST', body: { channel, name, externalAccountId: account, credentials, settings: { collectionSlug: slug } } }); toast.success('Đã lưu kết nối'); setName(''); setAccount(''); setSecret(''); setAppId(''); setAppSecret(''); setOaSecretKey(''); setRefreshToken(''); qc.invalidateQueries({ queryKey: ['engagement-channels'] }); } catch (err) { toast.error((err as Error).message); } finally { setSaving(false); } }
   return <Card className='p-5'><div className='mb-5'><h3 className='font-medium'>Kênh giao tiếp</h3><p className='text-muted-foreground text-sm'>Kết nối các kênh để đưa tin nhắn vào Inbox tập trung. Website Chat đã được tích hợp sẵn.</p></div><div className='mb-6 grid gap-3 sm:grid-cols-3'>{['zalo','facebook','telegram'].map((x) => { const count = channels.data?.filter((c) => c.channel === x).length ?? 0; return <div key={x} className='rounded-lg border p-4'><div className='flex items-center justify-between'><span className='font-medium capitalize'>{x}</span><span className={`rounded-full px-2 py-0.5 text-xs ${count ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'}`}>{count ? 'Đã kết nối' : 'Chưa kết nối'}</span></div><p className='text-muted-foreground mt-2 text-xs'>{count} tài khoản đang hoạt động</p></div>; })}</div><form onSubmit={save} className='grid gap-4 border-t pt-5'><h4 className='text-sm font-medium'>Thêm kết nối</h4><div className='grid gap-4 sm:grid-cols-2'><label className='grid gap-1.5 text-sm'>Kênh<select value={channel} onChange={e=>setChannel(e.target.value)} className='h-9 rounded-md border bg-transparent px-3'><option value='zalo'>Zalo OA</option><option value='facebook'>Facebook Messenger</option><option value='telegram'>Telegram</option></select></label><label className='grid gap-1.5 text-sm'>Tên kết nối<input value={name} onChange={e=>setName(e.target.value)} required placeholder='Ví dụ: OA chính' className='h-9 rounded-md border bg-transparent px-3'/></label><label className='grid gap-1.5 text-sm'>ID tài khoản (tùy chọn)<input value={account} onChange={e=>setAccount(e.target.value)} className='h-9 rounded-md border bg-transparent px-3'/></label><label className='grid gap-1.5 text-sm'>Access token / credentials<input type='password' value={secret} onChange={e=>setSecret(e.target.value)} required className='h-9 rounded-md border bg-transparent px-3'/></label></div><div><Button type='submit' disabled={saving}>{saving?'Đang lưu...':'Lưu kết nối'}</Button></div></form></Card>;
+}
+
+function ConnectionHub({ slug }: { slug: string }) {
+  const [section, setSection] = useState<'channels' | 'api'>('channels');
+  const base = typeof window !== 'undefined' ? window.location.origin : '';
+  return <div className='grid gap-5'>
+    <div className='grid grid-cols-2 rounded-xl border bg-muted/40 p-1'>
+      <button type='button' onClick={() => setSection('channels')} className={cn('rounded-lg px-4 py-2.5 text-sm font-medium', section === 'channels' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>Zalo OA</button>
+      <button type='button' onClick={() => setSection('api')} className={cn('rounded-lg px-4 py-2.5 text-sm font-medium', section === 'api' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>API gọi trực tiếp bot</button>
+    </div>
+    {section === 'channels' ? <ZaloConnectionForm slug={slug} /> : <Card className='p-5'>
+      <div className='mb-5'><h3 className='font-semibold'>API gọi trực tiếp chatbot</h3><p className='text-muted-foreground mt-1 text-sm'>Dành cho website, CRM hoặc hệ thống nội bộ muốn gửi câu hỏi trực tiếp đến chatbot này.</p></div>
+      <div className='grid gap-5'>
+        <div><p className='mb-2 text-sm font-medium'>Endpoint</p><CodeBlock label='POST' code={`${base}/api/v1/chat/${encodeURIComponent(slug)}`} /><p className='text-muted-foreground mt-2 text-xs'>Dùng <code>Authorization: Bearer &lt;Knowledge Key&gt;</code>. Knowledge Key được cấp trong phần quản lý chatbot.</p></div>
+        <div><p className='mb-2 text-sm font-medium'>Body JSON</p><CodeBlock label='application/json' code={'{\n  "message": "Câu hỏi của khách hàng",\n  "user": "customer-123",\n  "stream": false\n}'} /></div>
+        <div><p className='mb-2 text-sm font-medium'>Ví dụ cURL</p><CodeBlock label='curl' code={`curl -X POST "${base}/api/v1/chat/${encodeURIComponent(slug)}" ^\n  -H "Authorization: Bearer <Knowledge Key>" ^\n  -H "Content-Type: application/json" ^\n  -d "{\\"message\\":\\"Xin chào\\",\\"user\\":\\"customer-123\\",\\"stream\\":false}"`} /></div>
+        <div className='rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/20 dark:text-amber-200'>Không đưa Knowledge Key vào mã JavaScript chạy trên trình duyệt. Nếu cần nhúng website, hãy dùng mã Widget trong phần Chat và nhúng.</div>
+      </div>
+    </Card>}
+  </div>;
 }
 
 /** Việc cần làm để chatbot chạy được, bấm để nhảy tới đúng tab. Bước bắt buộc đầu tiên chưa xong được nhấn mạnh. */
@@ -209,7 +230,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
             </div>
 
             <TabsContent value='overview' className='grid gap-5'>
-              <Card className='overflow-hidden border-primary/20 bg-gradient-to-br from-primary/10 via-background to-background'>
+              <Card className='hidden overflow-hidden border-primary/20 bg-gradient-to-br from-primary/10 via-background to-background'>
                 <div className='flex flex-wrap items-center justify-between gap-4 p-5'>
                   <div className='flex min-w-0 items-center gap-3'>
                     {s ? <BotAvatar src={s.widget.avatarUrl} color={s.widget.color ?? DEFAULT_COLOR} className='size-14 shrink-0 rounded-2xl after:rounded-2xl' /> : <Skeleton className='size-14 rounded-2xl' />}
@@ -254,7 +275,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
                 />
               </div>
               {s && (
-                <Card className='flex-row items-center gap-3 p-4'>
+                <Card className='hidden flex-row items-center gap-3 p-4'>
                   <BotAvatar
                     src={s.widget.avatarUrl}
                     color={s.widget.color ?? DEFAULT_COLOR}
@@ -304,7 +325,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
             </TabsContent>
 
             <TabsContent value='channels'>
-              <ZaloConnectionForm slug={slug} />
+              <ConnectionHub slug={slug} />
             </TabsContent>
 
             {chat.error && <p className='text-destructive text-sm'>{chat.error.message}</p>}
