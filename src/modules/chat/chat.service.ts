@@ -300,10 +300,17 @@ export class ChatService {
   private async resolveConversation(args: ChatArgs) {
     if (args.conversationId && UUID_RE.test(args.conversationId)) {
       const { rows } = await this.pool.query(
-        `SELECT id, dify_conversation_id FROM chat_conversations WHERE id=$1 AND collection_slug=$2 AND user_ref=$3`,
+        `SELECT id, dify_conversation_id, status FROM chat_conversations WHERE id=$1 AND collection_slug=$2 AND user_ref=$3`,
         [args.conversationId, args.slug, args.userRef],
       );
-      if (rows[0]) return { id: rows[0].id as string, difyConversationId: rows[0].dify_conversation_id as string | null };
+      if (rows[0] && rows[0].status !== 'closed') return { id: rows[0].id as string, difyConversationId: rows[0].dify_conversation_id as string | null };
+      const previousId = rows[0]?.id ?? null;
+      const id = randomUUID();
+      await this.pool.query(
+        `INSERT INTO chat_conversations (id, collection_slug, user_ref, channel, origin, previous_conversation_id) VALUES ($1,$2,$3,$4,$5,$6)`,
+        [id, args.slug, args.userRef, args.channel, args.origin ?? null, previousId],
+      );
+      return { id, difyConversationId: null as string | null };
     }
     const id = randomUUID();
     await this.pool.query(
