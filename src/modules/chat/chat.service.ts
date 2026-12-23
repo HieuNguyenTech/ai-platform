@@ -116,22 +116,30 @@ export class ChatService {
     const started = Date.now();
     const conv = await this.resolveConversation(args);
     await this.ensureContact(conv.id, args);
+    let pendingMessageId: string | undefined;
     const handover = await this.pool.query(`SELECT handover_mode FROM chat_conversations WHERE id=$1`, [conv.id]);
     if (handover.rows[0]?.handover_mode === 'human') {
       // Khi nhân viên tiếp quản, khách vẫn phải gửi được tin nhắn. Không gọi Dify,
       // chỉ lưu câu hỏi để nhân viên trả lời trong màn hình Engagement.
       const messageId = randomUUID();
+      pendingMessageId = messageId;
       await this.pool.query(
         `INSERT INTO chat_messages (id, conversation_id, collection_slug, query, status, sender_type, ip)
          VALUES ($1, $2, $3, $4, 'done', 'customer', $5)`,
         [messageId, conv.id, args.slug, args.query, args.ip ?? null],
       );
       await this.pool.query(`UPDATE chat_conversations SET updated_at=NOW() WHERE id=$1`, [conv.id]);
-      yield { type: 'start', conversationId: conv.id, messageId };
-      yield { type: 'done', conversationId: conv.id, messageId, citations: [], suggestions: [] };
-      return;
+      const currentMode = await this.pool.query(`SELECT handover_mode FROM chat_conversations WHERE id=$1`, [conv.id]);
+      if (currentMode.rows[0]?.handover_mode !== 'human') {
+        // Chế độ vừa chuyển về bot trong lúc khách gửi tin: tiếp tục xử lý
+        // chính message đã ghi nhận, không để rơi mất câu hỏi.
+      } else {
+        yield { type: 'start', conversationId: conv.id, messageId };
+        yield { type: 'done', conversationId: conv.id, messageId, citations: [], suggestions: [] };
+        return;
+      }
     }
-    const messageId = randomUUID();
+    const messageId = pendingMessageId ?? randomUUID();
     await this.pool.query(
       `INSERT INTO chat_messages (id, conversation_id, collection_slug, query, ip) VALUES ($1,$2,$3,$4,$5)`,
       [messageId, conv.id, args.slug, args.query, args.ip ?? null],

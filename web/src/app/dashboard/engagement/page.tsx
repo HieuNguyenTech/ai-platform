@@ -159,6 +159,9 @@ export default function EngagementPage() {
                   </p>
                 </div>
                 <div className='flex gap-2'>
+                  <span className={`rounded-md px-2 py-1 text-xs ${c.status === 'closed' ? 'bg-muted text-muted-foreground' : 'bg-blue-100 text-blue-800'}`}>
+                    {c.status === 'closed' ? 'Đã đóng' : 'Đang mở'}
+                  </span>
                   <span
                     className={`rounded-md px-2 py-1 text-xs ${c.handover_mode === 'human' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}
                   >
@@ -196,20 +199,27 @@ export default function EngagementPage() {
                 )}
               </div>
               <form className='border-t px-4 py-4' onSubmit={send}>
+                <div className='mb-3 flex justify-end'>
+                  <button type='button' className='rounded-md border px-3 py-1.5 text-xs' onClick={() => action.mutate({ path: `engagement/conversations/${selected}/status`, body: { status: c.status === 'closed' ? 'open' : 'closed' } })}>
+                    {c.status === 'closed' ? 'Mở lại hội thoại' : 'Đóng hội thoại'}
+                  </button>
+                </div>
                 <div className='flex gap-2'>
                   <textarea
                     value={text}
                     onChange={(e) => setText(e.target.value)}
-                    disabled={c.handover_mode !== 'human'}
+                    disabled={c.status === 'closed' || c.handover_mode !== 'human'}
                     placeholder={
-                      c.handover_mode === 'human'
+                      c.status === 'closed'
+                        ? 'Hội thoại đã đóng. Nhấn “Mở lại hội thoại” để tiếp tục.'
+                        : c.handover_mode === 'human'
                         ? 'Nhập tin nhắn cho khách hàng...'
                         : 'Bot đang chat. Nhấn “Nhân viên tiếp quản” để trả lời trực tiếp.'
                     }
                     className='min-h-10 min-w-0 flex-1 resize-none rounded-lg border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:bg-muted'
                   />
                   <button
-                    disabled={c.handover_mode !== 'human' || !text.trim() || action.isPending}
+                    disabled={c.status === 'closed' || c.handover_mode !== 'human' || !text.trim() || action.isPending}
                     className='shrink-0 rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50'
                   >
                     Gửi
