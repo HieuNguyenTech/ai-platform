@@ -113,6 +113,12 @@ export default function EngagementPage() {
           </div>
         </div>
       </header>
+      <div className='rounded-lg border bg-card px-4 py-3 text-xs text-muted-foreground'>
+        <span className='font-medium text-foreground'>Ý nghĩa trạng thái:</span>{' '}
+        <span className='text-emerald-700'>Đang hoạt động</span> = phiên đang được xử lý;{' '}
+        <span className='text-amber-700'>Chờ xử lý</span> = cần nhân viên tiếp nhận hoặc follow-up;{' '}
+        <span className='text-foreground'>Đã đóng</span> = phiên đã kết thúc và không nhận thêm tin.
+      </div>
       <main className='grid min-h-0 flex-1 grid-cols-1 overflow-visible rounded-xl border bg-card shadow-sm lg:h-[calc(100vh-12rem)] lg:max-h-[calc(100vh-12rem)] lg:overflow-hidden lg:grid-cols-[340px_minmax(0,1fr)]'>
         <aside className='flex h-[min(42vh,360px)] min-h-0 flex-col border-b lg:h-full lg:border-b-0 lg:border-r'>
           <div className='border-b px-4 py-3 font-medium'>
