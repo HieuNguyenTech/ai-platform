@@ -468,7 +468,7 @@
             history.push({ id: m.id, role: 'bot', text: m.answer, ts: m.created_at, agent: true });
             changed = true;
           });
-          if (data.status === 'closed') { input.disabled = true; send.disabled = true; input.placeholder = 'Cuộc hội thoại đã đóng.'; }
+          if (data.status === 'closed') { store.set(CONV_KEY, null); input.disabled = false; send.disabled = false; input.placeholder = 'Phiên cũ đã đóng. Tin nhắn tiếp theo sẽ tạo phiên mới.'; }
           if (changed) { save(); renderAll(); }
         }).catch(function () {});
     }
