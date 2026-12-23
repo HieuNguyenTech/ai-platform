@@ -7,9 +7,14 @@ type C = {
   collection_slug: string;
   user_ref: string | null;
   channel: string;
-  status: string;
+  status: 'open' | 'pending' | 'closed';
   handover_mode: 'ai' | 'human';
   updated_at: string;
+};
+const conversationStatus = (status: C['status']) => {
+  if (status === 'closed') return { label: 'Đã đóng', className: 'bg-muted text-muted-foreground' };
+  if (status === 'pending') return { label: 'Chờ xử lý', className: 'bg-amber-100 text-amber-800' };
+  return { label: 'Đang mở', className: 'bg-blue-100 text-blue-800' };
 };
 type M = {
   id: string;
@@ -137,6 +142,9 @@ export default function EngagementPage() {
                   <div className='text-muted-foreground mt-1 text-xs'>
                     {x.channel} · {x.handover_mode === 'human' ? 'Nhân viên' : 'Bot'}
                   </div>
+                  <span className={`mt-2 inline-flex rounded-md px-2 py-1 text-[11px] ${conversationStatus(x.status).className}`}>
+                    {conversationStatus(x.status).label}
+                  </span>
                 </button>
               ))
             )}
@@ -159,8 +167,8 @@ export default function EngagementPage() {
                   </p>
                 </div>
                 <div className='flex gap-2'>
-                  <span className={`rounded-md px-2 py-1 text-xs ${c.status === 'closed' ? 'bg-muted text-muted-foreground' : 'bg-blue-100 text-blue-800'}`}>
-                    {c.status === 'closed' ? 'Đã đóng' : 'Đang mở'}
+                  <span className={`rounded-md px-2 py-1 text-xs ${conversationStatus(c.status).className}`}>
+                    {conversationStatus(c.status).label}
                   </span>
                   <span
                     className={`rounded-md px-2 py-1 text-xs ${c.handover_mode === 'human' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}
