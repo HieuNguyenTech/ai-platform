@@ -118,7 +118,17 @@ export class ChatService {
     await this.ensureContact(conv.id, args);
     const handover = await this.pool.query(`SELECT handover_mode FROM chat_conversations WHERE id=$1`, [conv.id]);
     if (handover.rows[0]?.handover_mode === 'human') {
-      yield { type: 'error', message: 'Hội thoại đang được nhân viên tiếp quản.' };
+      // Khi nhân viên tiếp quản, khách vẫn phải gửi được tin nhắn. Không gọi Dify,
+      // chỉ lưu câu hỏi để nhân viên trả lời trong màn hình Engagement.
+      const messageId = randomUUID();
+      await this.pool.query(
+        `INSERT INTO chat_messages (id, conversation_id, collection_slug, query, status, sender_type, ip)
+         VALUES ($1, $2, $3, $4, 'done', 'customer', $5)`,
+        [messageId, conv.id, args.slug, args.query, args.ip ?? null],
+      );
+      await this.pool.query(`UPDATE chat_conversations SET updated_at=NOW() WHERE id=$1`, [conv.id]);
+      yield { type: 'start', conversationId: conv.id, messageId };
+      yield { type: 'done', conversationId: conv.id, messageId, citations: [], suggestions: [] };
       return;
     }
     const messageId = randomUUID();
