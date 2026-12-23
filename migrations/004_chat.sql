@@ -3,7 +3,7 @@ ALTER TABLE collections
   ADD COLUMN chat_enabled BOOLEAN NOT NULL DEFAULT FALSE,
   -- Khóa app Dify, mã hóa AES-256-GCM bằng ENCRYPTION_KEY (không bao giờ trả ra ngoài)
   ADD COLUMN dify_app_key_enc TEXT,
-  -- Khóa công khai cho widget nhúng (pk_...), chỉ dùng được từ allowed_origins
+  -- Khóa công khai cho widget nhúng (widget_...), chỉ dùng được từ allowed_origins
   ADD COLUMN public_key VARCHAR(80) UNIQUE,
   ADD COLUMN allowed_origins TEXT[] NOT NULL DEFAULT '{}',
   ADD COLUMN widget JSONB NOT NULL DEFAULT '{}';

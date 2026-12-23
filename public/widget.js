@@ -1,5 +1,5 @@
 /*! GST AI chat widget.
- * Nhúng: <script src="https://<platform>/widget.js" data-bot="<slug>" data-key="<pk_...>" defer></script>
+ * Nhúng: <script src="https://<platform>/widget.js" data-bot="<slug>" data-key="<widget_...>" defer></script>
  * Tùy chọn: data-theme="light|dark|auto", data-api="https://<platform>" (mặc định lấy theo src), data-open="true" (mở sẵn khung chat).
  * Điều khiển từ trang: window.GSTChat.open() / .close() / .toggle() / .ask("câu hỏi").
  */
@@ -468,7 +468,7 @@
             history.push({ id: m.id, role: 'bot', text: m.answer, ts: m.created_at, agent: true });
             changed = true;
           });
-          if (data.status === 'closed') { input.disabled = true; send.disabled = true; input.placeholder = 'Cuộc hội thoại đã đóng.'; }
+          if (data.status === 'closed') { store.set(CONV_KEY, null); input.disabled = false; send.disabled = false; input.placeholder = 'Phiên cũ đã đóng. Tin nhắn tiếp theo sẽ tạo phiên mới.'; }
           if (changed) { save(); renderAll(); }
         }).catch(function () {});
     }
@@ -493,6 +493,14 @@
     $('.reset').onclick = function () {
       if (busy) controller && controller.abort();
       if (!history.length) return;
+      var currentConversationId = store.get(CONV_KEY);
+      if (currentConversationId) {
+        fetch(BASE + '/conversations/' + encodeURIComponent(currentConversationId) + '/end', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-widget-key': KEY },
+          body: JSON.stringify({ user: uid })
+        }).catch(function () {});
+      }
       history = [];
       save();
       store.set(CONV_KEY, null);

@@ -320,6 +320,18 @@ export class ChatService {
     return { id, difyConversationId: null as string | null };
   }
 
+  async endPublicConversation(slug: string, id: string, userRef: string) {
+    const result = await this.pool.query(
+      `UPDATE chat_conversations
+       SET status='closed', closed_at=NOW(), updated_at=NOW()
+       WHERE id=$1 AND collection_slug=$2 AND user_ref=$3 AND status <> 'closed'
+       RETURNING id, status, closed_at`,
+      [id, slug, userRef],
+    );
+    if (!result.rowCount) throw new NotFoundException('Conversation không tồn tại hoặc đã kết thúc');
+    return result.rows[0];
+  }
+
   private async ensureContact(conversationId: string, args: ChatArgs) {
     const key = `${args.channel}:${args.userRef}`.slice(0, 200);
     const tenant = await this.pool.query(`SELECT k.tenant_id FROM chat_conversations x JOIN collections k ON k.slug=x.collection_slug WHERE x.id=$1`, [conversationId]);

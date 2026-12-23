@@ -253,6 +253,6 @@ export class ChatSettingsService {
   }
 
   private newPublicKey() {
-    return 'pk_' + randomBytes(16).toString('hex');
+    return 'widget_' + randomBytes(16).toString('hex');
   }
 }
