@@ -51,7 +51,7 @@ function ChannelConnections({ slug }: { slug: string }) {
   return <Card className='p-5'><div className='mb-5'><h3 className='font-medium'>Kênh giao tiếp</h3><p className='text-muted-foreground text-sm'>Kết nối các kênh để đưa tin nhắn vào Inbox tập trung. Website Chat đã được tích hợp sẵn.</p></div><div className='mb-6 grid gap-3 sm:grid-cols-3'>{['zalo','facebook','telegram'].map((x) => { const count = channels.data?.filter((c) => c.channel === x).length ?? 0; return <div key={x} className='rounded-lg border p-4'><div className='flex items-center justify-between'><span className='font-medium capitalize'>{x}</span><span className={`rounded-full px-2 py-0.5 text-xs ${count ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'}`}>{count ? 'Đã kết nối' : 'Chưa kết nối'}</span></div><p className='text-muted-foreground mt-2 text-xs'>{count} tài khoản đang hoạt động</p></div>; })}</div><form onSubmit={save} className='grid gap-4 border-t pt-5'><h4 className='text-sm font-medium'>Thêm kết nối</h4><div className='grid gap-4 sm:grid-cols-2'><label className='grid gap-1.5 text-sm'>Kênh<select value={channel} onChange={e=>setChannel(e.target.value)} className='h-9 rounded-md border bg-transparent px-3'><option value='zalo'>Zalo OA</option><option value='facebook'>Facebook Messenger</option><option value='telegram'>Telegram</option></select></label><label className='grid gap-1.5 text-sm'>Tên kết nối<input value={name} onChange={e=>setName(e.target.value)} required placeholder='Ví dụ: OA chính' className='h-9 rounded-md border bg-transparent px-3'/></label><label className='grid gap-1.5 text-sm'>ID tài khoản (tùy chọn)<input value={account} onChange={e=>setAccount(e.target.value)} className='h-9 rounded-md border bg-transparent px-3'/></label><label className='grid gap-1.5 text-sm'>Access token / credentials<input type='password' value={secret} onChange={e=>setSecret(e.target.value)} required className='h-9 rounded-md border bg-transparent px-3'/></label></div><div><Button type='submit' disabled={saving}>{saving?'Đang lưu...':'Lưu kết nối'}</Button></div></form></Card>;
 }
 
-function ConnectionHub({ slug }: { slug: string }) {
+function ConnectionHub({ slug, publicKey }: { slug: string; publicKey?: string | null }) {
   const [section, setSection] = useState<'channels' | 'api'>('channels');
   const base = typeof window !== 'undefined' ? window.location.origin : '';
   return <div className='grid gap-5'>
@@ -62,6 +62,7 @@ function ConnectionHub({ slug }: { slug: string }) {
     {section === 'channels' ? <ZaloConnectionForm slug={slug} /> : <Card className='p-5'>
       <div className='mb-5'><h3 className='font-semibold'>API gọi trực tiếp chatbot</h3><p className='text-muted-foreground mt-1 text-sm'>Frontend có thể gọi trực tiếp bằng Public Widget Key. Không cần backend trung gian và không dùng Knowledge Key.</p></div>
       <div className='grid gap-5'>
+        <div><p className='mb-2 text-sm font-medium'>Public Widget Key</p><CodeBlock label='X-Widget-Key' code={publicKey ?? 'Chưa có key — hãy bật chatbot để tạo key'} /><p className='text-muted-foreground mt-2 text-xs'>Key này dùng cho widget/frontend, không phải Dify key. Chỉ các domain trong Allowed Origins mới được gọi.</p></div>
         <div><p className='mb-2 text-sm font-medium'>Endpoint</p><CodeBlock label='POST' code={`${base}/api/v1/chat/${encodeURIComponent(slug)}`} /><p className='text-muted-foreground mt-2 text-xs'>Dùng header <code>X-Widget-Key: &lt;Public Widget Key&gt;</code>. Chỉ các domain đã khai báo trong Allowed Origins mới được gọi.</p></div>
         <div><p className='mb-2 text-sm font-medium'>Body JSON</p><CodeBlock label='application/json' code={'{\n  "message": "Câu hỏi của khách hàng",\n  "user": "customer-123",\n  "stream": false\n}'} /></div>
         <div><p className='mb-2 text-sm font-medium'>Ví dụ cURL</p><CodeBlock label='curl' code={`curl -X POST "${base}/api/v1/chat/${encodeURIComponent(slug)}" ^\n  -H "X-Widget-Key: <Public Widget Key>" ^\n  -H "Origin: https://your-site.com" ^\n  -H "Content-Type: application/json" ^\n  -d "{\\"message\\":\\"Xin chào\\",\\"user\\":\\"customer-123\\",\\"stream\\":false}"`} /></div>
@@ -325,7 +326,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
             </TabsContent>
 
             <TabsContent value='channels'>
-              <ConnectionHub slug={slug} />
+              <ConnectionHub slug={slug} publicKey={s?.publicKey} />
             </TabsContent>
 
             {chat.error && <p className='text-destructive text-sm'>{chat.error.message}</p>}
