@@ -107,7 +107,7 @@ export class ChatController {
       const pk = header(req, 'x-widget-key');
       if (!pk || pk !== rt.publicKey) throw new UnauthorizedException('Khóa không hợp lệ');
       if (!originAllowed(origin, rt.allowedOrigins)) throw new UnauthorizedException('Trang web này chưa được phép nhúng chatbot');
-      channel = 'widget';
+      channel = header(req, 'x-chat-channel')?.toLowerCase() === 'api' ? 'api' : 'widget';
     }
     return { rt, channel, origin };
   }
