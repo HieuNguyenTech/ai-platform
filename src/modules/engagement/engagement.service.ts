@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { InjectPool } from '../../db/db.module';
 import { currentTenant, slugScope, tenantScope as rawTenantScope } from '../../common/tenant';
-import { encryptSecret } from '../../common/crypto';
+import { decryptSecret, encryptSecret } from '../../common/crypto';
 
 // Conversation ownership is scoped through collection_slug, not tenant_id.
 const tenantScope = (column: string) => column.endsWith('collection_slug') ? slugScope(column) : rawTenantScope(column);
@@ -26,6 +26,14 @@ export class EngagementService {
   async contacts() { return (await this.pool.query(`SELECT * FROM contacts WHERE ${tenantScope('tenant_id')} ORDER BY updated_at DESC LIMIT 100`)).rows; }
   async contact(id:string) { const r=await this.pool.query(`SELECT c.*,COALESCE(json_agg(json_build_object('channel',i.channel,'externalId',i.external_id)) FILTER (WHERE i.id IS NOT NULL),'[]') AS identities FROM contacts c LEFT JOIN contact_identities i ON i.contact_id=c.id WHERE c.id=$1 AND ${tenantScope('c.tenant_id')} GROUP BY c.id`,[id]); if(!r.rowCount) throw new NotFoundException('Không tìm thấy khách hàng'); return r.rows[0]; }
   async updateContact(id:string,input:any) { const name=input?.name===null?null:(typeof input?.name==='string'?input.name.trim():undefined); const email=input?.email===null?null:(typeof input?.email==='string'?input.email.trim():undefined); const phone=input?.phone===null?null:(typeof input?.phone==='string'?input.phone.trim():undefined); const notes=input?.notes===null?null:(typeof input?.notes==='string'?input.notes.trim():undefined); const r=await this.pool.query(`UPDATE contacts c SET name=COALESCE($2,name),email=COALESCE($3,email),phone=COALESCE($4,phone),metadata=CASE WHEN $5::text IS NULL THEN metadata ELSE metadata||jsonb_build_object('notes',$5) END,anonymous=FALSE,updated_at=NOW() WHERE id=$1 AND ${tenantScope('c.tenant_id')} RETURNING *`,[id,name,email,phone,notes]); if(!r.rowCount) throw new NotFoundException('Không tìm thấy khách hàng'); return r.rows[0]; }
-  async channels() { return (await this.pool.query(`SELECT id,channel,name,external_account_id,active,settings,created_at FROM channel_connections WHERE ${tenantScope('tenant_id')} ORDER BY created_at DESC`)).rows; }
+  async channels() {
+    const rows = (await this.pool.query(`SELECT id,channel,name,external_account_id,active,settings,credentials_enc,created_at FROM channel_connections WHERE ${tenantScope('tenant_id')} ORDER BY created_at DESC`)).rows;
+    return rows.map(({ credentials_enc, ...row }) => {
+      let credentials:any;
+      try { credentials = JSON.parse(decryptSecret(credentials_enc)); } catch { credentials = { accessToken: decryptSecret(credentials_enc) }; }
+      return { ...row, credentials };
+    });
+  }
   async createChannel(input:any) { const channel=String(input?.channel??''); if(!['zalo','facebook','telegram'].includes(channel)) throw new BadRequestException('Kênh không hợp lệ'); const name=String(input?.name??'').trim(); const secret=String(input?.credentials??'').trim(); if(!name||!secret) throw new BadRequestException('name và credentials là bắt buộc'); const settings=input?.settings??{}; const id=randomUUID(); const r=await this.pool.query(`INSERT INTO channel_connections(id,tenant_id,channel,name,external_account_id,credentials_enc,settings,collection_slug) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,channel,name,external_account_id,active,settings,created_at`,[id,this.tenant(),channel,name,input?.externalAccountId??null,encryptSecret(secret),JSON.stringify(settings),settings.collectionSlug??null]); return {...r.rows[0],webhookUrl:channel==='zalo'?`/api/v1/webhooks/zalo/${id}`:null}; }
+  async updateChannel(id:string,input:any) { const name=String(input?.name??'').trim(); const credentials=String(input?.credentials??'').trim(); if(!name||!credentials) throw new BadRequestException('name và credentials là bắt buộc'); const r=await this.pool.query(`UPDATE channel_connections SET name=$2,credentials_enc=$3,updated_at=NOW() WHERE id=$1 AND ${tenantScope('tenant_id')} RETURNING id,channel,name,external_account_id,active,settings,created_at`,[id,name,encryptSecret(credentials)]); if(!r.rowCount) throw new NotFoundException('Không tìm thấy kết nối'); return {...r.rows[0],webhookUrl:r.rows[0].channel==='zalo'?`/api/v1/webhooks/zalo/${id}`:null}; }
 }
