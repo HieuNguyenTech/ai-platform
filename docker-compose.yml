@@ -2,9 +2,9 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     environment:
-      POSTGRES_USER: gst
-      POSTGRES_PASSWORD: gst
-      POSTGRES_DB: gst_ai
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     restart: unless-stopped
     ports:
       - "5433:5432"
@@ -15,6 +15,14 @@ services:
   app:
     build: .
     restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.gst-api.rule=Host(`${API_DOMAIN:-api.localhost}`)
+      - traefik.http.routers.gst-api.entrypoints=websecure
+      - traefik.http.routers.gst-api.tls=true
+      - traefik.http.routers.gst-api.tls.certresolver=letsencrypt
+      - traefik.http.services.gst-api.loadbalancer.server.port=3100
     env_file: .env
     environment:
       # Ghi đè cho mạng nội bộ của compose (không dùng localhost trong container)
@@ -31,6 +39,7 @@ services:
       # Network chung với Dify: Dify gọi platform qua http://gst-ai-app:3100, platform gọi Dify qua http://dify-nginx/v1
       gst-net:
         aliases: [gst-ai-app]
+      proxy:
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
@@ -47,6 +56,14 @@ services:
   web:
     build: ./web
     restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.gst-web.rule=Host(`${WEB_DOMAIN:-localhost}`)
+      - traefik.docker.network=proxy
+      - traefik.http.routers.gst-web.entrypoints=websecure
+      - traefik.http.routers.gst-web.tls=true
+      - traefik.http.routers.gst-web.tls.certresolver=letsencrypt
+      - traefik.http.services.gst-web.loadbalancer.server.port=3000
     environment:
       # Gọi API platform qua mạng nội bộ của compose
       BACKEND_URL: ${WEB_BACKEND_URL:-http://app:3100/api/v1}
@@ -56,6 +73,9 @@ services:
       - "${WEB_PORT:-3200}:3000"
     depends_on:
       - app
+    networks:
+      - default
+      - proxy
 
   # Embedding mã nguồn mở chạy tại máy (Hugging Face Text Embeddings Inference), API tương thích OpenAI.
   # Lần đầu tải model BAAI/bge-m3 (~2.3GB) rồi cache trong volume. Cần ~4GB RAM cho container; --max-batch-tokens thấp để khỏi OOM. Có GPU thì dùng image "...:1.8" (CUDA).
@@ -68,10 +88,18 @@ services:
     volumes:
       - embeddings_cache:/data
 
+  # API được expose qua host riêng, ví dụ api.example.com.
+  # Nếu chỉ cần gọi API nội bộ thì có thể bỏ phần labels này.
+  # Traefik sẽ tự phát hiện port 3100 nhờ label bên dưới.
+
+
 networks:
   # Tạo tự động nếu chưa có; Dify (compose riêng) khai báo nó là external
   gst-net:
     name: gst-net
+  proxy:
+    external: true
+    name: proxy
 
 volumes:
   pgdata:
