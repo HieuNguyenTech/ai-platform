@@ -5,6 +5,7 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { setupSwagger } from './swagger';
 import { getConfig, loadEnv } from './common/config';
 import { corsHeaders } from './common/cors';
+import { EngagementGateway } from './modules/engagement/engagement.gateway';
 
 async function bootstrap() {
   loadEnv();
@@ -36,6 +37,7 @@ async function bootstrap() {
     return;
   }
   await app.listen(cfg.port, '0.0.0.0');
+  app.get(EngagementGateway).attach(app.getHttpAdapter().getInstance().server);
   new Logger('Bootstrap').log(`listening on :${cfg.port}`);
 }
 

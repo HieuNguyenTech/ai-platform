@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 type C = {
@@ -57,15 +57,20 @@ export default function EngagementPage() {
   const [filter, setFilter] = useState('all');
   const [text, setText] = useState('');
   const qc = useQueryClient();
+  useEffect(() => {
+    const ws = new WebSocket(`${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/api/v1/admin/engagement/ws`);
+    ws.onmessage = (event) => { const e = JSON.parse(event.data); if (e.type === 'conversation.created' || e.type === 'message.created') { qc.invalidateQueries({ queryKey: ['engagement-conversations'] }); if (e.conversationId === selected) qc.invalidateQueries({ queryKey: ['engagement-conversation', selected] }); } };
+    return () => ws.close();
+  }, [qc, selected]);
   const list = useQuery({
     queryKey: ['engagement-conversations', filter],
     queryFn: () =>
-      api<C[]>(`engagement/conversations${filter === 'all' ? '' : `?status=${filter}`}`)
+      api<C[]>(`engagement/conversations${filter === 'all' ? '' : `?status=${filter}`}`),
   });
   const detail = useQuery({
     queryKey: ['engagement-conversation', selected],
     queryFn: () => api<D>(`engagement/conversations/${selected}`),
-    enabled: !!selected
+    enabled: !!selected,
   });
   const action = useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) =>
