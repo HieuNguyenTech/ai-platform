@@ -58,7 +58,9 @@ export default function EngagementPage() {
   const [text, setText] = useState('');
   const qc = useQueryClient();
   useEffect(() => {
-    const ws = new WebSocket(`${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/api/v1/admin/engagement/ws`);
+    const backend = process.env.NEXT_PUBLIC_BACKEND_URL || window.location.origin;
+    const wsUrl = backend.replace(/^http/, 'ws').replace(/\/$/, '') + '/api/v1/admin/engagement/ws';
+    const ws = new WebSocket(wsUrl);
     ws.onmessage = (event) => { const e = JSON.parse(event.data); if (e.type === 'conversation.created' || e.type === 'message.created') { qc.invalidateQueries({ queryKey: ['engagement-conversations'] }); if (e.conversationId === selected) qc.invalidateQueries({ queryKey: ['engagement-conversation', selected] }); } };
     return () => ws.close();
   }, [qc, selected]);
