@@ -23,6 +23,10 @@ services:
       - traefik.http.routers.gst-api.tls=true
       - traefik.http.routers.gst-api.tls.certresolver=letsencrypt
       - traefik.http.services.gst-api.loadbalancer.server.port=3100
+      - traefik.http.routers.gst-api-http.rule=Host(`${API_DOMAIN:-api.localhost}`)
+      - traefik.http.routers.gst-api-http.entrypoints=web
+      - traefik.http.routers.gst-api-http.middlewares=gst-api-redirect-to-https
+      - traefik.http.middlewares.gst-api-redirect-to-https.redirectscheme.scheme=https
     env_file: .env
     environment:
       # Ghi đè cho mạng nội bộ của compose (không dùng localhost trong container)
@@ -64,6 +68,10 @@ services:
       - traefik.http.routers.gst-web.tls=true
       - traefik.http.routers.gst-web.tls.certresolver=letsencrypt
       - traefik.http.services.gst-web.loadbalancer.server.port=3000
+      - traefik.http.routers.gst-web-http.rule=Host(`${WEB_DOMAIN:-localhost}`)
+      - traefik.http.routers.gst-web-http.entrypoints=web
+      - traefik.http.routers.gst-web-http.middlewares=gst-web-redirect-to-https
+      - traefik.http.middlewares.gst-web-redirect-to-https.redirectscheme.scheme=https
     environment:
       # Gọi API platform qua mạng nội bộ của compose
       BACKEND_URL: ${WEB_BACKEND_URL:-http://app:3100/api/v1}
