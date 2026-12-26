@@ -13,7 +13,6 @@ import {
 import { CollectionForm } from '@/components/admin/collection-form';
 import { useCollectionActions } from '@/components/admin/collection-actions';
 import { MemoryPanel } from '@/components/admin/memory-panel';
-import { DirectChatPanel } from '@/components/admin/direct-chat';
 import { PageHeader } from '@/components/admin/page-header';
 import { RowActions } from '@/components/admin/row-actions';
 import { StatCard } from '@/components/admin/stat-card';
@@ -341,9 +340,6 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
           </Tabs>
         </div>
 
-        <div className='h-[600px] xl:h-full xl:min-h-0'>
-          <DirectChatPanel slug={slug} settings={s} />
-        </div>
       </div>
 
       {dialog}
