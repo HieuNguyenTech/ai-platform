@@ -58,9 +58,12 @@ export default function EngagementPage() {
   const [text, setText] = useState('');
   const qc = useQueryClient();
   useEffect(() => {
-    const backend = process.env.NEXT_PUBLIC_BACKEND_URL || window.location.origin;
-    const wsUrl = backend.replace(/^http/, 'ws').replace(/\/$/, '') + '/api/v1/admin/engagement/ws';
+    const wsUrl = process.env.NEXT_PUBLIC_WEBSOCKET_URL ||
+      'wss://api-platform.vietnamseed.com.vn/api/v1/admin/engagement/ws';
     const ws = new WebSocket(wsUrl);
+    ws.onopen = () => console.info('[engagement] WebSocket connected', wsUrl);
+    ws.onerror = (event) => console.error('[engagement] WebSocket error', event, wsUrl);
+    ws.onclose = (event) => console.warn('[engagement] WebSocket closed', event.code, event.reason);
     ws.onmessage = (event) => { const e = JSON.parse(event.data); if (e.type === 'conversation.created' || e.type === 'message.created') { qc.invalidateQueries({ queryKey: ['engagement-conversations'] }); if (e.conversationId === selected) qc.invalidateQueries({ queryKey: ['engagement-conversation', selected] }); } };
     return () => ws.close();
   }, [qc, selected]);

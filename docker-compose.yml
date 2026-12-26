@@ -58,7 +58,12 @@ services:
 
   # Giao diện quản trị (Next.js + shadcn), mã nguồn trong ./web. Đăng nhập bằng ADMIN_API_KEY.
   web:
-    build: ./web
+    build:
+      context: ./web
+      args:
+        # Được đóng gói vào browser lúc `next build`, dùng cho WebSocket.
+        NEXT_PUBLIC_BACKEND_URL: ${NEXT_PUBLIC_BACKEND_URL:-https://${API_DOMAIN:-api.localhost}}
+        NEXT_PUBLIC_WEBSOCKET_URL: ${NEXT_PUBLIC_WEBSOCKET_URL:-wss://${API_DOMAIN:-api.localhost}/api/v1/admin/engagement/ws}
     restart: unless-stopped
     labels:
       - traefik.enable=true
@@ -75,6 +80,8 @@ services:
     environment:
       # Gọi API platform qua mạng nội bộ của compose
       BACKEND_URL: ${WEB_BACKEND_URL:-http://app:3100/api/v1}
+      NEXT_PUBLIC_BACKEND_URL: ${NEXT_PUBLIC_BACKEND_URL:-https://${API_DOMAIN:-api.localhost}}
+      NEXT_PUBLIC_WEBSOCKET_URL: ${NEXT_PUBLIC_WEBSOCKET_URL:-wss://${API_DOMAIN:-api.localhost}/api/v1/admin/engagement/ws}
       # Đặt true khi chạy sau HTTPS
       COOKIE_SECURE: ${WEB_COOKIE_SECURE:-false}
     ports:
