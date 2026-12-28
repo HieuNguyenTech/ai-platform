@@ -1,15 +1,134 @@
 'use client';
-import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-type C={id:string;name:string;active:boolean;channel:string;external_account_id?:string|null;settings?:{collectionSlug?:string};credentials?:any};
-export function FacebookConnectionForm({slug}:{slug:string}){
- const qc=useQueryClient();const [selected,setSelected]=useState<string|null>(null);const [name,setName]=useState('');const [pageId,setPageId]=useState('');const [appId,setAppId]=useState('');const [appSecret,setAppSecret]=useState('');const [pageToken,setPageToken]=useState('');const [verifyToken,setVerifyToken]=useState('');const [active,setActive]=useState(true);const [busy,setBusy]=useState(false);
- const query=useQuery({queryKey:['engagement-channels',slug],queryFn:()=>api<C[]>('engagement/channels'),select:xs=>xs.filter(x=>x.channel==='facebook'&&x.settings?.collectionSlug===slug)});const picked=query.data?.find(x=>x.id===selected);
- const save=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);try{await api('engagement/channels',{method:'POST',body:{channel:'facebook',name,externalAccountId:pageId,active,credentials:JSON.stringify({appId,appSecret,pageAccessToken:pageToken,verifyToken}),settings:{collectionSlug:slug}}});toast.success('Đã lưu kết nối Facebook');setName('');setPageId('');setAppId('');setAppSecret('');setPageToken('');setVerifyToken('');setActive(true);qc.invalidateQueries({queryKey:['engagement-channels']});}catch(err){toast.error((err as Error).message);}finally{setBusy(false);}};
- const toggle=useMutation({mutationFn:(x:C)=>api(`engagement/channels/${x.id}`,{method:'PUT',body:{name:x.name,active:!x.active,credentials:typeof x.credentials==='string'?x.credentials:JSON.stringify(x.credentials??{})}}),onSuccess:()=>{qc.invalidateQueries({queryKey:['engagement-channels']});toast.success('Đã cập nhật trạng thái');},onError:e=>toast.error((e as Error).message)});const origin=process.env.NEXT_PUBLIC_API_URL??'https://api-platform.vietnamseed.com.vn';
- return <div className='grid gap-5'><Card className='p-5'><h3 className='font-semibold'>Kết nối Facebook Messenger</h3><p className='text-muted-foreground mt-1 text-sm'>Nhập thông tin Facebook Page và Meta App.</p><form onSubmit={save} className='mt-5 grid gap-4 sm:grid-cols-2'><label className='grid gap-1.5 text-sm'>Tên kết nối<input required value={name} onChange={e=>setName(e.target.value)} className='h-9 rounded-md border bg-transparent px-3'/></label><label className='grid gap-1.5 text-sm'>Page ID<input required value={pageId} onChange={e=>setPageId(e.target.value)} className='h-9 rounded-md border bg-transparent px-3'/></label><label className='grid gap-1.5 text-sm'>App ID<input required value={appId} onChange={e=>setAppId(e.target.value)} className='h-9 rounded-md border bg-transparent px-3'/></label><label className='grid gap-1.5 text-sm'>App Secret<input required type='password' value={appSecret} onChange={e=>setAppSecret(e.target.value)} className='h-9 rounded-md border bg-transparent px-3'/></label><label className='grid gap-1.5 text-sm'>Page Access Token<input required type='password' value={pageToken} onChange={e=>setPageToken(e.target.value)} className='h-9 rounded-md border bg-transparent px-3'/></label><label className='grid gap-1.5 text-sm'>Verify Token<input required value={verifyToken} onChange={e=>setVerifyToken(e.target.value)} className='h-9 rounded-md border bg-transparent px-3'/></label><div className='flex items-center justify-between rounded-xl border p-3 sm:col-span-2'><div><p className='text-sm font-medium'>Kích hoạt kết nối</p><p className='text-muted-foreground text-xs'>{active?'Đang bật':'Đang tắt'}</p></div><button type='button' role='switch' aria-checked={active} onClick={()=>setActive(v=>!v)} className={`relative h-6 w-11 rounded-full ${active?'bg-primary':'bg-muted-foreground/30'}`}><span className={`absolute top-1 size-4 rounded-full bg-white shadow ${active?'left-6':'left-1'}`}/></button></div><Button type='submit' disabled={busy} className='w-fit'>{busy?'Đang lưu...':'Lưu kết nối Facebook'}</Button></form></Card><Card className='p-5'><h3 className='font-medium'>Kết nối đã lưu</h3><div className='mt-4 grid gap-3'>{(query.data??[]).map(x=><div key={x.id} onClick={()=>setSelected(x.id)} className={`cursor-pointer rounded-lg border p-3 ${picked?.id===x.id?'border-primary bg-primary/5':''}`}><div className='flex items-center justify-between gap-3'><div><p className='font-medium'>{x.name}</p><p className={x.active?'text-xs text-green-600':'text-muted-foreground text-xs'}>{x.active?'Đang bật':'Đang tắt'}</p></div><Button size='sm' variant={x.active?'outline':'default'} disabled={toggle.isPending} onClick={e=>{e.stopPropagation();toggle.mutate(x)}}>{x.active?'Tắt kết nối':'Bật kết nối'}</Button></div><p className='text-muted-foreground mt-3 text-xs'>Webhook URL</p><code className='mt-1 block break-all rounded bg-muted p-2 text-xs'>{origin}/api/v1/webhooks/facebook/{x.id}</code></div>)}{!query.data?.length&&<p className='text-muted-foreground text-sm'>Chưa có kết nối Facebook.</p>}</div></Card>{picked&&<Card className='p-5'><h3 className='font-semibold'>Thông tin đã lưu: {picked.name}</h3><div className='mt-4 grid gap-3 sm:grid-cols-2 text-sm'><div><span className='text-muted-foreground'>Page ID</span><p className='font-mono'>{picked.external_account_id||'—'}</p></div><div><span className='text-muted-foreground'>App ID</span><p className='font-mono'>{picked.credentials?.appId||'—'}</p></div><div><span className='text-muted-foreground'>App Secret</span><p className='font-mono'>••••••••••••</p></div><div><span className='text-muted-foreground'>Page Access Token</span><p className='font-mono'>••••••••••••</p></div><div><span className='text-muted-foreground'>Verify Token</span><p className='font-mono'>••••••••••••</p></div></div></Card>}</div>;
+
+type Connection = {
+  id: string;
+  name: string;
+  active: boolean;
+  channel: string;
+  external_account_id?: string | null;
+  settings?: { collectionSlug?: string };
+  credentials?: Record<string, string>;
+};
+
+const inputClass = 'h-10 rounded-lg border bg-background px-3 text-sm';
+const API = process.env.NEXT_PUBLIC_API_URL ?? 'https://api-platform.vietnamseed.com.vn';
+
+export function FacebookConnectionForm({ slug }: { slug: string }) {
+  const queryClient = useQueryClient();
+  const [id, setId] = useState('new');
+  const [visible, setVisible] = useState(false);
+  const [name, setName] = useState('');
+  const [pageId, setPageId] = useState('');
+  const [appId, setAppId] = useState('');
+  const [appSecret, setAppSecret] = useState('');
+  const [pageToken, setPageToken] = useState('');
+  const [verifyToken, setVerifyToken] = useState('');
+  const [active, setActive] = useState(true);
+
+  const connections = useQuery({
+    queryKey: ['engagement-channels', slug],
+    queryFn: () => api<Connection[]>('engagement/channels'),
+    select: (items) => items.filter((item) => item.channel === 'facebook' && item.settings?.collectionSlug === slug)
+  });
+  const current = connections.data?.find((item) => item.id === id);
+
+  useEffect(() => {
+    if (!current) return;
+    const credentials = current.credentials ?? {};
+    setName(current.name);
+    setPageId(current.external_account_id ?? '');
+    setAppId(credentials.appId ?? '');
+    setAppSecret(credentials.appSecret ?? '');
+    setPageToken(credentials.pageAccessToken ?? '');
+    setVerifyToken(credentials.verifyToken ?? '');
+    setActive(current.active !== false);
+  }, [current]);
+
+  const save = useMutation({
+    mutationFn: () => api<Connection>(current ? `engagement/channels/${id}` : 'engagement/channels', {
+      method: current ? 'PUT' : 'POST',
+      body: {
+        channel: 'facebook',
+        name,
+        externalAccountId: pageId,
+        active,
+        credentials: JSON.stringify({ appId, appSecret, pageAccessToken: pageToken, verifyToken }),
+        settings: { collectionSlug: slug }
+      }
+    }),
+    onSuccess: (result) => {
+      setId(result.id);
+      setVisible(true);
+      queryClient.invalidateQueries({ queryKey: ['engagement-channels'] });
+      toast.success('Đã lưu kết nối Facebook');
+    },
+    onError: (error) => toast.error((error as Error).message)
+  });
+
+  const test = useMutation({
+    mutationFn: () => api<{ ok: boolean; missing: string[]; error?: string; page?: { id: string; name?: string } }>(`engagement/channels/${id}/test`, { method: 'POST' }),
+    onSuccess: (result) => result.ok
+      ? toast.success(`Facebook OK: ${result.page?.name ?? result.page?.id ?? 'Page hợp lệ'}`)
+      : toast.error(result.error ?? `Thiếu: ${result.missing.join(', ')}`),
+    onError: (error) => toast.error((error as Error).message)
+  });
+
+  const remove = useMutation({
+    mutationFn: () => api(`engagement/channels/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      setId('new');
+      setVisible(false);
+      queryClient.invalidateQueries({ queryKey: ['engagement-channels'] });
+      toast.success('Đã xóa kết nối Facebook');
+    }
+  });
+
+  function createNew() {
+    setId('new');
+    setVisible(true);
+    setName(''); setPageId(''); setAppId(''); setAppSecret(''); setPageToken(''); setVerifyToken('');
+    setActive(true);
+  }
+
+  return (
+    <div className='grid gap-5'>
+      <div className='flex items-center justify-between'>
+        <div>
+          <h3 className='text-lg font-semibold'>Facebook Messenger</h3>
+          <p className='text-muted-foreground mt-1 text-sm'>Quản lý Facebook Page và webhook Messenger.</p>
+        </div>
+        <Button onClick={createNew}>+ Thêm Facebook Page</Button>
+      </div>
+
+      <div className='grid gap-2'>
+        {(connections.data ?? []).map((item) => (
+          <button key={item.id} type='button' onClick={() => { setId(item.id); setVisible(true); }} className={`flex items-center justify-between rounded-xl border p-4 text-left ${id === item.id ? 'border-primary bg-primary/5' : 'bg-card hover:bg-muted/40'}`}>
+            <span><span className='block font-medium'>{item.name}</span><span className={item.active ? 'text-xs text-green-600' : 'text-muted-foreground text-xs'}>{item.active ? 'Đang hoạt động' : 'Đang tắt'}</span></span>
+            <span className='text-muted-foreground text-xs'>Chỉnh sửa ›</span>
+          </button>
+        ))}
+      </div>
+
+      {visible && <Card className='p-5'>
+        <h3 className='font-semibold'>{current ? 'Chỉnh sửa kết nối' : 'Thêm kết nối Facebook'}</h3>
+        <div className='mt-5 grid gap-4 sm:grid-cols-2'>
+          {[
+            ['Tên kết nối', name, setName, false], ['Page ID', pageId, setPageId, false], ['App ID', appId, setAppId, false],
+            ['App Secret', appSecret, setAppSecret, true], ['Page Access Token', pageToken, setPageToken, true], ['Verify Token', verifyToken, setVerifyToken, false]
+          ].map(([label, value, setter, secret]) => <label key={label as string} className='grid gap-1.5 text-sm'>{label as string}<input className={inputClass} required type={secret ? 'password' : 'text'} value={value as string} onChange={(event) => (setter as (value: string) => void)(event.target.value)} /></label>)}
+          <div className='flex items-center justify-between rounded-xl border p-3 sm:col-span-2'><div><p className='text-sm font-medium'>Kích hoạt kết nối</p><p className='text-muted-foreground text-xs'>{active ? 'Đang bật' : 'Đang tắt'}</p></div><button type='button' role='switch' aria-checked={active} onClick={() => setActive((value) => !value)} className={`relative h-6 w-11 rounded-full ${active ? 'bg-primary' : 'bg-muted-foreground/30'}`}><span className={`absolute top-1 size-4 rounded-full bg-white shadow ${active ? 'left-6' : 'left-1'}`} /></button></div>
+          <div className='flex flex-wrap gap-2 sm:col-span-2'><Button onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? 'Đang lưu...' : 'Lưu kết nối'}</Button>{current && <Button variant='outline' onClick={() => test.mutate()} disabled={test.isPending}>{test.isPending ? 'Đang kiểm tra...' : 'Test kết nối'}</Button>}{current && <Button variant='destructive' onClick={() => remove.mutate()}>Xóa kết nối</Button>}<Button variant='outline' onClick={() => setVisible(false)}>Đóng</Button></div>
+        </div>
+      </Card>}
+
+      {current && <Card className='p-5'><p className='text-sm font-medium'>Webhook URL</p><code className='mt-2 block break-all rounded-lg bg-muted p-3 text-sm'>{API}/api/v1/webhooks/facebook/{current.id}</code><p className='text-muted-foreground mt-2 text-xs'>Dùng URL này trong Meta Webhooks cùng Verify Token đã lưu.</p></Card>}
+    </div>
+  );
 }
