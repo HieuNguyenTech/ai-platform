@@ -30,6 +30,7 @@ import { ChannelConnectionSettings } from '@/components/admin/channel-connection
 import { ZaloConnectionForm } from '@/components/admin/zalo-connection-form';
 import { CodeBlock } from '@/components/admin/copy';
 import { FacebookConnectionForm } from '@/components/admin/facebook-connection-form';
+import { ChannelTabs, type ChannelTabValue } from '@/components/admin/channel-tabs';
 
 const CHAT_TAB_VALUES: string[] = CHAT_TABS.map((t) => t.value);
 
@@ -53,14 +54,11 @@ function ChannelConnections({ slug }: { slug: string }) {
 }
 
 function ConnectionHub({ slug, publicKey }: { slug: string; publicKey?: string | null }) {
-  const [section, setSection] = useState<'channels' | 'api'>('channels');
+  const [section, setSection] = useState<ChannelTabValue>('zalo');
   const base = typeof window !== 'undefined' ? window.location.origin : '';
   return <div className='grid gap-5'>
-    <div className='grid grid-cols-2 rounded-xl border bg-muted/40 p-1'>
-      <button type='button' onClick={() => setSection('channels')} className={cn('rounded-lg px-4 py-2.5 text-sm font-medium', section === 'channels' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>Zalo OA</button>
-      <button type='button' onClick={() => setSection('api')} className={cn('rounded-lg px-4 py-2.5 text-sm font-medium', section === 'api' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>API gọi trực tiếp bot</button>
-    </div>
-    {section === 'channels' ? <ZaloConnectionForm slug={slug} /> : <Card className='p-5'>
+    <ChannelTabs value={section} onChange={setSection} />
+    {section === 'zalo' ? <ZaloConnectionForm slug={slug} /> : section === 'facebook' ? <FacebookConnectionForm slug={slug} /> : <Card className='p-5'>
       <div className='mb-5'><h3 className='font-semibold'>API gọi trực tiếp chatbot</h3><p className='text-muted-foreground mt-1 text-sm'>Backend gọi endpoint bằng Knowledge Key để lượt chat được ghi nhận là API. Không dùng Public Widget Key cho API.</p></div>
       <div className='grid gap-5'>
         <div><p className='mb-2 text-sm font-medium'>Public Widget Key</p><CodeBlock label='X-Widget-Key' code={publicKey ?? 'Chưa có key — hãy bật chatbot để tạo key'} /><p className='text-muted-foreground mt-2 text-xs'>Key này dùng cho widget/frontend, không phải Dify key. Chỉ các domain trong Allowed Origins mới được gọi.</p></div>
@@ -330,7 +328,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
             </TabsContent>
 
             <TabsContent value='channels'>
-              <div className='grid gap-5'><ConnectionHub slug={slug} publicKey={s?.publicKey} /><FacebookConnectionForm slug={slug} /></div>
+              <ConnectionHub slug={slug} publicKey={s?.publicKey} />
             </TabsContent>
 
             {chat.error && <p className='text-destructive text-sm'>{chat.error.message}</p>}

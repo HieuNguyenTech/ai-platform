@@ -1,0 +1,5 @@
+.channelTabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.25rem; padding:.25rem; border:1px solid hsl(var(--border)); border-radius:.75rem; background:hsl(var(--muted) / .4); }
+.channelTabsItem { min-height:2.5rem; border:0; border-radius:.5rem; padding:.5rem .75rem; background:transparent; color:hsl(var(--muted-foreground)); font-size:.875rem; font-weight:500; cursor:pointer; transition:background-color 150ms ease,color 150ms ease,box-shadow 150ms ease; }
+.channelTabsItem:hover { color:hsl(var(--foreground)); }
+.channelTabsItemActive { background:hsl(var(--background)); color:hsl(var(--foreground)); box-shadow:0 1px 2px hsl(var(--foreground) / .08); }
+@media (max-width:640px) { .channelTabs { grid-template-columns:1fr; } .channelTabsItem { text-align:left; } }
