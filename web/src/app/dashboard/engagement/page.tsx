@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 type Conversation = {
   id: string;
@@ -13,6 +13,7 @@ type Conversation = {
   latest_message?: string | null;
   last_message?: string | null;
   preview?: string | null;
+  last_message_sender?: string | null;
 };
 type Message = {
   id: string;
@@ -22,6 +23,10 @@ type Message = {
   created_at: string;
 };
 type Detail = Conversation & { messages: Message[] };
+type PaginatedConversations = {
+  data: Conversation[];
+  meta: { total: number; page: number; limit: number; totalPages: number };
+};
 type Filter = 'all' | Conversation['status'];
 const filters: { value: Filter; label: string }[] = [
   { value: 'all', label: 'Tất cả' },
@@ -47,14 +52,23 @@ const fmt = (v: string) =>
     hour: '2-digit',
     minute: '2-digit'
   });
+const fmtMessageTime = (v: string) => {
+  const date = new Date(v);
+  const diffMinutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
+  if (diffMinutes < 60) return `${Math.max(1, diffMinutes)} phút`;
+  if (diffMinutes < 24 * 60) return `${Math.floor(diffMinutes / 60)} giờ`;
+  return `${Math.floor(diffMinutes / (24 * 60))} ngày`;
+};
 function Bubble({
   text,
   label,
-  kind
+  kind,
+  createdAt
 }: {
   text: string;
   label: string;
   kind: 'customer' | 'bot' | 'agent';
+  createdAt: string;
 }) {
   const css = {
     customer: 'mr-auto bg-background ring-1 ring-foreground/10',
@@ -65,6 +79,7 @@ function Bubble({
     <div className={`max-w-[76%] rounded-2xl px-4 py-3 text-sm ${css[kind]}`}>
       <p className="mb-1 text-[11px] font-semibold opacity-70">{label}</p>
       <p className="whitespace-pre-wrap">{text}</p>
+      <p className="mt-2 text-[10px] opacity-60">{fmtMessageTime(createdAt)}</p>
     </div>
   );
 }
@@ -85,6 +100,7 @@ export default function EngagementPage() {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
+  const [search, setSearch] = useState('');
   const [text, setText] = useState('');
   useEffect(() => {
     const ws = new WebSocket(
@@ -94,10 +110,15 @@ export default function EngagementPage() {
     ws.onmessage = () => qc.invalidateQueries({ queryKey: ['engagement-conversations'] });
     return () => ws.close();
   }, [qc]);
-  const list = useQuery({
-    queryKey: ['engagement-conversations', filter],
-    queryFn: () =>
-      api<Conversation[]>(`engagement/conversations${filter === 'all' ? '' : `?status=${filter}`}`)
+  const list = useInfiniteQuery({
+    queryKey: ['engagement-conversations', filter, search],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      api<PaginatedConversations>(
+        `engagement/conversations?page=${pageParam}&limit=50${filter === 'all' ? '' : `&status=${filter}`}${search ? `&search=${encodeURIComponent(search)}` : ''}`
+      ),
+    getNextPageParam: (lastPage) =>
+      lastPage.meta.page < lastPage.meta.totalPages ? lastPage.meta.page + 1 : undefined
   });
   const detail = useQuery({
     queryKey: ['engagement-conversation', selected],
@@ -114,6 +135,17 @@ export default function EngagementPage() {
     }
   });
   const c = detail.data;
+  const conversations = list.data?.pages.flatMap((page) => page.data) ?? [];
+  const loadMore = (event: React.UIEvent<HTMLDivElement>) => {
+    const element = event.currentTarget;
+    if (
+      element.scrollTop + element.clientHeight >= element.scrollHeight - 120 &&
+      list.hasNextPage &&
+      !list.isFetchingNextPage
+    ) {
+      list.fetchNextPage();
+    }
+  };
   const send = (e: React.FormEvent) => {
     e.preventDefault();
     if (selected && text.trim() && c?.handover_mode === 'human')
@@ -124,21 +156,29 @@ export default function EngagementPage() {
   };
   return (
     <div className="flex h-[calc(100vh-8rem)] min-h-0 flex-col gap-4 overflow-hidden">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-5 py-3">
+      <header className="flex shrink-0 items-center justify-between border-b bg-card px-5 py-3">
         <div>
           <h1 className="text-lg font-semibold">Hộp thư CSKH</h1>
           <p className="text-xs text-muted-foreground">Chăm sóc khách hàng</p>
         </div>
-        <div className="flex gap-1 rounded-xl bg-muted/60 p-1">
-          {filters.map((f) => (
-            <button
-              key={f.value}
-              onClick={() => setFilter(f.value)}
-              className={`rounded-lg px-3 py-1.5 text-xs ${filter === f.value ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Tìm kiếm"
+            className="w-40 rounded-lg border px-3 py-2 text-xs"
+          />
+          <div className="flex gap-1">
+            {filters.map((f) => (
+              <button
+                key={f.value}
+                onClick={() => setFilter(f.value)}
+                className={`border-b-2 px-3 py-2 text-xs font-medium ${filter === f.value ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
       <main className="grid min-h-0 flex-1 overflow-hidden rounded-2xl border bg-card lg:grid-cols-[330px_minmax(0,1fr)]">
@@ -147,35 +187,60 @@ export default function EngagementPage() {
             <h2 className="font-semibold">Hội thoại</h2>
             <p className="text-xs text-muted-foreground">Tin nhắn gần đây</p>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {list.data?.map((x) => (
+          <div className="min-h-0 flex-1 overflow-y-auto" onScroll={loadMore}>
+            {conversations.map((x) => (
               <button
                 key={x.id}
                 onClick={() => setSelected(x.id)}
                 className={`w-full border-b px-4 py-4 text-left hover:bg-muted/50 ${selected === x.id ? 'border-l-2 border-l-primary bg-primary/5' : ''}`}
               >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="truncate text-sm font-semibold">
-                    {x.user_ref || 'Khách ẩn danh'}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="text-[10px] text-muted-foreground">{fmt(x.updated_at)}</span>
-                    <span title={statusLabel[x.status]} aria-label={statusLabel[x.status]} className={`size-2.5 rounded-full ${statusClass[x.status]}`} />
+                <div className="flex items-start gap-3">
+                  <div className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+                    {(x.user_ref || 'K').slice(0, 1).toUpperCase()}
+                    <span
+                      title={statusLabel[x.status]}
+                      aria-label={statusLabel[x.status]}
+                      className={`absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-card ${statusClass[x.status]}`}
+                    />
                   </div>
-                </div>
-                <div className="mt-2 flex min-w-0 items-center gap-2">
-                  <div className="mt-2 flex items-center gap-2">
-                    <ChannelBadge channel={x.channel} />
-                    <span className="truncate text-xs text-muted-foreground">
-                      {x.latest_message || x.last_message || x.preview || 'Chưa có tin nhắn'}
-                    </span>
-                    <span className="hidden text-xs text-muted-foreground">
-                      {x.handover_mode === 'human' ? 'Nhân viên' : 'Bot'}
-                    </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-semibold">
+                        {x.user_ref || 'Khách ẩn danh'}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <ChannelBadge channel={x.channel} />
+                      </div>
+                    </div>
+                    <div className="mt-2 min-w-0">
+                      <div className="mt-2 flex items-center gap-2">
+                        <span
+                          className={`shrink-0 text-xs font-medium text-foreground ${x.last_message_sender === 'customer' ? 'hidden' : ''}`}
+                        >
+                          {x.last_message_sender === 'agent'
+                            ? 'Nhân viên:'
+                            : x.last_message_sender === 'customer'
+                              ? 'Khách hàng:'
+                              : 'Bot:'}
+                        </span>
+                        <span className="min-w-0 truncate text-xs text-muted-foreground">
+                          {x.latest_message || x.last_message || x.preview || 'Chưa có tin nhắn'}
+                        </span>
+                        <span className="hidden text-xs text-muted-foreground">
+                          {x.handover_mode === 'human' ? 'Nhân viên' : 'Bot'}
+                        </span>
+                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                          · {fmtMessageTime(x.updated_at)}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </button>
             ))}
+            {list.isFetchingNextPage && (
+              <p className="p-4 text-center text-xs text-muted-foreground">Đang tải thêm...</p>
+            )}
           </div>
         </aside>
         <section className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-muted/10">
@@ -186,29 +251,68 @@ export default function EngagementPage() {
             </div>
           ) : (
             <>
-              <div className="shrink-0 border-b bg-card px-5 py-3">
-                <h2 className="font-semibold">{c.user_ref || 'Khách ẩn danh'}</h2>
-                <div className="text-xs text-muted-foreground">
-                  <span className="flex items-center gap-2">
-                    <ChannelBadge channel={c.channel} />
-                    <span>{c.collection_slug}</span>
-                  </span>
+              <div className="flex shrink-0 items-center gap-3 border-b bg-card px-5 py-3">
+                <div className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-base font-semibold text-primary">
+                  {(c.user_ref || 'K').slice(0, 1).toUpperCase()}
+                  <span
+                    title={statusLabel[c.status]}
+                    aria-label={statusLabel[c.status]}
+                    className={`absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-2 border-card ${statusClass[c.status]}`}
+                  />
                 </div>
-                <span
-                  title={statusLabel[c.status]}
-                  aria-label={statusLabel[c.status]}
-                  className={`mt-2 inline-block size-2.5 rounded-full ${statusClass[c.status]}`}
-                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="truncate font-semibold">{c.user_ref || 'Khách ẩn danh'}</h2>
+                    <span className="hidden">
+                      <ChannelBadge channel={c.channel} />
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">ID: {c.id}</p>
+                  <div className="hidden">
+                    <span className="flex items-center gap-2">
+                      <ChannelBadge channel={c.channel} />
+                      <span>{c.collection_slug}</span>
+                      <span>•</span>
+                      <span>{c.handover_mode === 'human' ? 'Nhân viên' : 'Bot'}</span>
+                    </span>
+                  </div>
+                  <span
+                    title={statusLabel[c.status]}
+                    aria-label={statusLabel[c.status]}
+                    className="hidden"
+                  />
+                </div>
+                <ChannelBadge channel={c.channel} />
+                <button
+                  type="button"
+                  onClick={() =>
+                    action.mutate({
+                      path: `engagement/conversations/${selected}/handover`,
+                      body: { mode: c.handover_mode === 'human' ? 'ai' : 'human' }
+                    })
+                  }
+                  className="shrink-0 rounded-lg border bg-background px-3 py-2 text-xs font-medium hover:bg-muted"
+                >
+                  {c.handover_mode === 'human' ? 'Trả cho bot' : 'Giao nhân viên'}
+                </button>
               </div>
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
                 {c.messages.map((m) => (
                   <div key={m.id} className="space-y-2">
-                    {m.query && <Bubble text={m.query} label="Khách hàng" kind="customer" />}
+                    {m.query && (
+                      <Bubble
+                        text={m.query}
+                        label="Khách hàng"
+                        kind="customer"
+                        createdAt={m.created_at}
+                      />
+                    )}
                     {m.answer && (
                       <Bubble
                         text={m.answer}
                         label={m.sender_type === 'agent' ? 'Nhân viên' : 'Chatbot'}
                         kind={m.sender_type === 'agent' ? 'agent' : 'bot'}
+                        createdAt={m.created_at}
                       />
                     )}
                   </div>
@@ -219,11 +323,17 @@ export default function EngagementPage() {
                   <textarea
                     value={text}
                     onChange={(e) => setText(e.target.value)}
-                    className="min-h-11 flex-1 rounded-xl border px-3 py-2.5 text-sm"
+                    disabled={c.status === 'closed' || c.handover_mode !== 'human'}
+                    className="min-h-11 flex-1 rounded-xl border px-3 py-2.5 text-sm disabled:cursor-not-allowed disabled:bg-muted"
                     placeholder="Nhập tin nhắn cho khách hàng..."
                   />
                   <button
-                    disabled={!text.trim() || action.isPending}
+                    disabled={
+                      c.status === 'closed' ||
+                      c.handover_mode !== 'human' ||
+                      !text.trim() ||
+                      action.isPending
+                    }
                     className="rounded-xl bg-primary px-5 text-sm text-primary-foreground disabled:opacity-40"
                   >
                     Gửi

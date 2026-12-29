@@ -5,6 +5,7 @@ import { InjectPool } from '../../db/db.module';
 import { currentTenant, slugScope, tenantScope as rawTenantScope } from '../../common/tenant';
 import { decryptSecret, encryptSecret } from '../../common/crypto';
 import { EngagementGateway } from './engagement.gateway';
+import { paginated, parseList } from '../../common/pagination';
 
 // Conversation ownership is scoped through collection_slug, not tenant_id.
 const tenantScope = (column: string) => column.endsWith('collection_slug') ? slugScope(column) : rawTenantScope(column);
@@ -15,8 +16,13 @@ export class EngagementService {
   private tenant() { return currentTenant(); }
   async conversations(q: Record<string, unknown>) {
     const t = this.tenant(); const status = typeof q.status === 'string' ? q.status : null;
-    const r = await this.pool.query(`SELECT c.*, u.name AS assigned_user, lm.latest_message, lm.last_message_sender FROM chat_conversations c LEFT JOIN users u ON u.id=c.assigned_user_id JOIN collections k ON k.slug=c.collection_slug LEFT JOIN LATERAL (SELECT COALESCE(NULLIF(m.answer,''), m.query) AS latest_message, m.sender_type AS last_message_sender FROM chat_messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) lm ON TRUE WHERE ($1::uuid IS NULL OR k.tenant_id=$1) AND ($2::text IS NULL OR c.status=$2) ORDER BY c.updated_at DESC LIMIT 100`, [t,status]);
-    return r.rows;
+    const p = parseList(q, { updatedAt: 'c.updated_at', createdAt: 'c.created_at' }, 'updatedAt.desc', 'c.id DESC');
+    const search = p.like;
+    const where = `($1::uuid IS NULL OR k.tenant_id=$1) AND ($2::text IS NULL OR c.status=$2) AND ($3::text IS NULL OR c.user_ref ILIKE $3 OR c.collection_slug ILIKE $3 OR c.channel ILIKE $3 OR EXISTS (SELECT 1 FROM chat_messages sm WHERE sm.conversation_id=c.id AND (sm.query ILIKE $3 OR sm.answer ILIKE $3)))`;
+    const values = [t, status, search, p.limit, p.offset];
+    const r = await this.pool.query(`SELECT c.*, u.name AS assigned_user, lm.latest_message, lm.last_message_sender FROM chat_conversations c LEFT JOIN users u ON u.id=c.assigned_user_id JOIN collections k ON k.slug=c.collection_slug LEFT JOIN LATERAL (SELECT COALESCE(NULLIF(m.answer,''), m.query) AS latest_message, CASE WHEN m.sender_type='agent' THEN 'agent' WHEN NULLIF(m.answer,'') IS NOT NULL THEN 'bot' ELSE 'customer' END AS last_message_sender FROM chat_messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) lm ON TRUE WHERE ${where} ORDER BY ${p.orderBy} LIMIT $4 OFFSET $5`, values);
+    const total = await this.pool.query(`SELECT COUNT(*)::int AS total FROM chat_conversations c JOIN collections k ON k.slug=c.collection_slug WHERE ${where}`, values.slice(0, 3));
+    return paginated(r.rows, total.rows[0].total, p);
   }
   async conversation(id: string) { const r=await this.pool.query(`SELECT * FROM chat_conversations WHERE id=$1 AND ${tenantScope('collection_slug')}`,[id]); if(!r.rowCount) throw new NotFoundException('Không tìm thấy hội thoại'); const m=await this.pool.query('SELECT * FROM chat_messages WHERE conversation_id=$1 ORDER BY created_at',[id]); return {...r.rows[0],messages:m.rows}; }
   async createMessage(id: string, input: {content?:unknown; senderType?:unknown; userId?:unknown}) { const content=String(input.content??'').trim(); if(!content) throw new BadRequestException('content is required'); const r=await this.pool.query(`INSERT INTO chat_messages(id,conversation_id,collection_slug,query,answer,status,sender_type,sender_user_id) SELECT $1,c.id,c.collection_slug,'',$2,'done','agent',$3 FROM chat_conversations c WHERE c.id=$4 AND ${tenantScope('c.collection_slug')} RETURNING *`,[randomUUID(),content,input.userId??null,id]); if(!r.rowCount) throw new NotFoundException('Không tìm thấy hội thoại'); const c=(await this.pool.query(`SELECT c.channel,c.user_ref,cc.credentials_enc FROM chat_conversations c LEFT JOIN channel_connections cc ON cc.channel=c.channel AND cc.collection_slug=c.collection_slug AND cc.active WHERE c.id=$1`,[id])).rows[0]; if(c?.channel==='zalo'&&c.user_ref&&c.credentials_enc) await this.sendZalo(c.user_ref,content,c.credentials_enc); await this.pool.query('UPDATE chat_conversations SET updated_at=NOW() WHERE id=$1',[id]); this.gateway.publish({type:'message.created',conversationId:id,data:r.rows[0]}); return r.rows[0]; }
