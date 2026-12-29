@@ -45,7 +45,8 @@ export class CrawlScheduleService implements OnApplicationBootstrap, OnApplicati
   async disable(id: string) { return (await this.pool.query(`UPDATE crawl_schedules SET enabled=FALSE, updated_at=NOW() WHERE id=$1 RETURNING *`, [id])).rows[0] ?? null; }
 
   async remove(id: string) {
-    return (await this.pool.query(`DELETE FROM crawl_schedules WHERE id=$1`, [id])).rowCount > 0;
+    const result = await this.pool.query(`DELETE FROM crawl_schedules WHERE id=$1`, [id]);
+    return (result.rowCount ?? 0) > 0;
   }
 
   private async tick() {
