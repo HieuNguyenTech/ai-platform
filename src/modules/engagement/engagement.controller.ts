@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { AdminKeyGuard } from '../auth/key.guards';
 import { EngagementService } from './engagement.service';
 @Controller('api/v1/admin/engagement')
@@ -18,6 +18,6 @@ export class EngagementController {
   @Get('channels') channels() { return this.service.channels(); }
   @Post('channels') createChannel(@Body() b:any) { return this.service.createChannel(b); }
   @Put('channels/:id') updateChannel(@Param('id') id:string,@Body() b:any) { return this.service.updateChannel(id,b); }
-  @Post('channels/:id/test') testChannel(@Param('id') id:string) { return this.service.testChannel(id); }
+  @Post('channels/:id/test') @HttpCode(200) testChannel(@Param('id') id:string) { return this.service.testChannel(id); }
   @Delete('channels/:id') deleteChannel(@Param('id') id:string) { return this.service.deleteChannel(id); }
 }

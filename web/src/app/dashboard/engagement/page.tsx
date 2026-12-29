@@ -1,58 +1,239 @@
 'use client';
-
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-
-type Conversation = { id: string; collection_slug: string; user_ref: string | null; channel: string; status: 'open' | 'pending' | 'closed'; handover_mode: 'ai' | 'human'; updated_at: string };
-type Message = { id: string; query: string | null; answer: string | null; sender_type: string; created_at: string };
+type Conversation = {
+  id: string;
+  collection_slug: string;
+  user_ref: string | null;
+  channel: string;
+  status: 'open' | 'pending' | 'closed';
+  handover_mode: 'ai' | 'human';
+  updated_at: string;
+  latest_message?: string | null;
+  last_message?: string | null;
+  preview?: string | null;
+};
+type Message = {
+  id: string;
+  query: string | null;
+  answer: string | null;
+  sender_type: string;
+  created_at: string;
+};
 type Detail = Conversation & { messages: Message[] };
 type Filter = 'all' | Conversation['status'];
-
 const filters: { value: Filter; label: string }[] = [
-  { value: 'all', label: 'Tat ca' }, { value: 'open', label: 'Dang hoat dong' },
-  { value: 'pending', label: 'Cho xu ly' }, { value: 'closed', label: 'Da dong' }
+  { value: 'all', label: 'Tất cả' },
+  { value: 'open', label: 'Đang hoạt động' },
+  { value: 'pending', label: 'Chờ xử lý' },
+  { value: 'closed', label: 'Đã đóng' }
 ];
-const statusMeta = (status: Conversation['status']) => ({
-  open: { label: 'Dang hoat dong', className: 'bg-emerald-100 text-emerald-700' },
-  pending: { label: 'Cho xu ly', className: 'bg-amber-100 text-amber-700' },
-  closed: { label: 'Da dong', className: 'bg-muted text-muted-foreground' }
-}[status]);
-const formatTime = (value: string) => new Date(value).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-
-function StatusPill({ status }: { status: Conversation['status'] }) {
-  const meta = statusMeta(status);
-  if (status === 'open') return <span className='inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700'><span className='size-2 rounded-full bg-emerald-500' />{meta.label}</span>;
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${meta.className}`}>{meta.label}</span>;
+const statusLabel = { open: 'Đang hoạt động', pending: 'Chờ xử lý', closed: 'Đã đóng' };
+const statusClass = {
+  open: 'bg-emerald-500 !p-0 !text-transparent size-2.5 overflow-hidden',
+  pending: 'bg-amber-500 !p-0 !text-transparent size-2.5 overflow-hidden',
+  closed: 'bg-slate-300 !p-0 !text-transparent size-2.5 overflow-hidden'
+};
+const channelClass = {
+  widget: 'bg-cyan-100 text-cyan-700',
+  zalo: 'bg-blue-100 text-blue-700',
+  api: 'bg-violet-100 text-violet-700'
+};
+const fmt = (v: string) =>
+  new Date(v).toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+function Bubble({
+  text,
+  label,
+  kind
+}: {
+  text: string;
+  label: string;
+  kind: 'customer' | 'bot' | 'agent';
+}) {
+  const css = {
+    customer: 'mr-auto bg-background ring-1 ring-foreground/10',
+    bot: 'ml-auto border border-emerald-200 bg-emerald-50 text-emerald-950',
+    agent: 'ml-auto border border-slate-200 bg-slate-100 text-slate-700'
+  };
+  return (
+    <div className={`max-w-[76%] rounded-2xl px-4 py-3 text-sm ${css[kind]}`}>
+      <p className="mb-1 text-[11px] font-semibold opacity-70">{label}</p>
+      <p className="whitespace-pre-wrap">{text}</p>
+    </div>
+  );
 }
-
-function MessageBubble({ message, type, text }: { message: Message; type: 'customer' | 'bot' | 'agent'; text: string }) {
-  const styles = { customer: 'mr-auto bg-background ring-1 ring-foreground/10', bot: 'mr-auto border border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/30', agent: 'ml-auto bg-primary text-primary-foreground' };
-  const labels = { customer: 'Khach hang', bot: 'Bot', agent: 'Nhan vien' };
-  return <div className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm shadow-sm sm:max-w-[76%] ${styles[type]}`}><p className='mb-1 text-[11px] font-semibold opacity-70'>{labels[type]}</p><p className='whitespace-pre-wrap break-words'>{text}</p><p className='mt-2 text-[10px] opacity-60'>{formatTime(message.created_at)}</p></div>;
+function ChannelBadge({ channel }: { channel: string }) {
+  const css =
+    {
+      widget: 'bg-cyan-100 text-cyan-700',
+      zalo: 'bg-blue-100 text-blue-700',
+      api: 'bg-violet-100 text-violet-700'
+    }[channel as 'widget' | 'zalo' | 'api'] || 'bg-muted text-muted-foreground';
+  return (
+    <span className={`rounded-md px-2 py-1 text-[10px] font-semibold uppercase ${css}`}>
+      {channel}
+    </span>
+  );
 }
-
 export default function EngagementPage() {
-  const qc = useQueryClient(); const [selected, setSelected] = useState<string | null>(null); const [filter, setFilter] = useState<Filter>('all'); const [text, setText] = useState('');
+  const qc = useQueryClient();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [text, setText] = useState('');
   useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_WEBSOCKET_URL || 'wss://api-platform.vietnamseed.com.vn/api/v1/admin/engagement/ws';
-    const ws = new WebSocket(url);
-    ws.onmessage = event => { const e = JSON.parse(event.data); if (e.type === 'conversation.created' || e.type === 'message.created') { qc.invalidateQueries({ queryKey: ['engagement-conversations'] }); if (e.conversationId === selected) qc.invalidateQueries({ queryKey: ['engagement-conversation', selected] }); } };
+    const ws = new WebSocket(
+      process.env.NEXT_PUBLIC_WEBSOCKET_URL ||
+        'wss://api-platform.vietnamseed.com.vn/api/v1/admin/engagement/ws'
+    );
+    ws.onmessage = () => qc.invalidateQueries({ queryKey: ['engagement-conversations'] });
     return () => ws.close();
-  }, [qc, selected]);
-  const list = useQuery({ queryKey: ['engagement-conversations', filter], queryFn: () => api<Conversation[]>(`engagement/conversations${filter === 'all' ? '' : `?status=${filter}`}`) });
-  const detail = useQuery({ queryKey: ['engagement-conversation', selected], queryFn: () => api<Detail>(`engagement/conversations/${selected}`), enabled: !!selected });
-  const action = useMutation({ mutationFn: ({ path, body }: { path: string; body: unknown }) => api(path, { method: 'POST', body }), onSuccess: () => { setText(''); qc.invalidateQueries({ queryKey: ['engagement-conversations'] }); qc.invalidateQueries({ queryKey: ['engagement-conversation', selected] }); } });
-  const conversation = detail.data;
-  const send = (event: React.FormEvent) => { event.preventDefault(); if (selected && text.trim() && conversation?.handover_mode === 'human') action.mutate({ path: `engagement/conversations/${selected}/messages`, body: { content: text.trim() } }); };
-  return <div className='flex min-h-[calc(100vh-8rem)] flex-col gap-5'>
-    <header className='rounded-2xl border bg-card p-5 shadow-sm'><div className='flex flex-wrap items-start justify-between gap-4'><div><p className='text-sm font-medium text-primary'>Cham soc khach hang</p><h1 className='mt-1 text-2xl font-semibold tracking-tight'>Hop thu CSKH</h1><p className='mt-1 text-sm text-muted-foreground'>Theo doi va tra loi hoi thoai khi nhan vien tiep quan chatbot.</p></div><div className='flex flex-wrap gap-1 rounded-xl bg-muted/60 p-1'>{filters.map(item => <button key={item.value} onClick={() => setFilter(item.value)} className={`rounded-lg px-3 py-2 text-xs font-medium transition ${filter === item.value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>{item.label}</button>)}</div></div></header>
-    <main className='grid min-h-[680px] flex-1 overflow-hidden rounded-2xl border bg-card shadow-sm lg:h-[calc(100vh-15rem)] lg:max-h-[calc(100vh-15rem)] lg:grid-cols-[330px_minmax(0,1fr)]'>
-      <aside className='flex min-h-[300px] flex-col border-b lg:min-h-0 lg:border-b-0 lg:border-r'><div className='flex items-center justify-between border-b px-4 py-4'><div><h2 className='font-semibold'>Hoi thoai</h2><p className='text-xs text-muted-foreground'>Tin nhan gan day</p></div><span className='rounded-full bg-muted px-2.5 py-1 text-xs font-medium'>{list.data?.length ?? 0}</span></div><div className='min-h-0 flex-1 overflow-y-auto'>{list.isLoading ? <p className='p-5 text-sm text-muted-foreground'>Dang tai hoi thoai...</p> : list.isError ? <p className='p-5 text-sm text-destructive'>Khong the tai danh sach.</p> : list.data?.length ? list.data.map(item => <button key={item.id} onClick={() => setSelected(item.id)} className={`w-full border-b px-4 py-4 text-left transition hover:bg-muted/50 ${selected === item.id ? 'border-l-2 border-l-primary bg-primary/5' : ''}`}><div className='flex items-center justify-between gap-3'><span className='truncate text-sm font-semibold'>{item.user_ref || 'Khach an danh'}</span><span className='shrink-0 text-[10px] text-muted-foreground'>{formatTime(item.updated_at)}</span></div><p className='mt-1 text-xs text-muted-foreground'>{item.channel} Â· {item.handover_mode === 'human' ? 'Nhan vien' : 'Bot'}</p><div className='mt-2'><StatusPill status={item.status} /></div></button>) : <p className='p-5 text-sm text-muted-foreground'>Chua co hoi thoai.</p>}</div></aside>
-      <section className='flex min-h-0 min-w-0 flex-col bg-muted/10'>{!conversation ? <div className='m-auto px-6 text-center'><div className='mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-2xl'>Tin nhan</div><h2 className='font-semibold'>Chon mot hoi thoai</h2><p className='mt-1 text-sm text-muted-foreground'>Chon khach hang o danh sach ben trai de xem va tra loi tin nhan.</p></div> : <><div className='flex items-center justify-between gap-4 border-b bg-card px-5 py-4'><div className='flex min-w-0 items-center gap-3'><div className='flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary'>{(conversation.user_ref || 'K').slice(0, 1).toUpperCase()}</div><div className='min-w-0'><div className='flex items-center gap-2'><h2 className='truncate font-semibold'>{conversation.user_ref || 'Khách ẩn danh'}</h2><StatusPill status={conversation.status} /></div><p className='mt-1 truncate text-xs text-muted-foreground'>{conversation.channel} · {conversation.collection_slug}</p></div></div><div className='flex shrink-0 items-center gap-2'>{conversation.handover_mode === 'human' && <span className='hidden rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-medium text-amber-800 sm:inline-flex'>Nhân viên đang chat</span>}<button className='rounded-lg border bg-background px-3 py-2 text-xs font-medium hover:bg-muted' onClick={() => action.mutate({ path: `engagement/conversations/${selected}/handover`, body: { mode: conversation.handover_mode === 'human' ? 'ai' : 'human' } })}>{conversation.handover_mode === 'human' ? 'Trả cho bot' : 'Tiếp quản'}</button></div></div><div className='min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-5'>{conversation.messages.map(message => message.sender_type === 'agent' ? <MessageBubble key={message.id} message={message} type='agent' text={message.answer || ''} /> : <div key={message.id} className='space-y-3'>{message.query && <MessageBubble message={message} type='customer' text={message.query} />}{message.answer && <MessageBubble message={message} type='bot' text={message.answer} />}</div>)}</div><form onSubmit={send} className='shrink-0 border-t bg-card p-4'><div className='mb-3 flex justify-end'><button type='button' className='text-xs font-medium text-muted-foreground hover:text-foreground' onClick={() => action.mutate({ path: `engagement/conversations/${selected}/status`, body: { status: conversation.status === 'closed' ? 'open' : 'closed' } })}>{conversation.status === 'closed' ? 'Mo lai hoi thoai' : 'Dong hoi thoai'}</button></div><div className='flex gap-2'><textarea value={text} onChange={event => setText(event.target.value)} disabled={conversation.status === 'closed' || conversation.handover_mode !== 'human'} placeholder={conversation.handover_mode === 'human' ? 'Nhap tin nhan cho khach hang...' : 'Tiep quan há»™i thoáº¡i Ä‘á»ƒ tráº£ lá»i trá»±c tiáº¿p.'} className='min-h-11 min-w-0 flex-1 resize-none rounded-xl border bg-background px-3 py-2.5 text-sm outline-none ring-primary/20 focus:ring-2 disabled:cursor-not-allowed disabled:bg-muted' /><button disabled={conversation.status === 'closed' || conversation.handover_mode !== 'human' || !text.trim() || action.isPending} className='rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-40'>Gui</button></div></form></>}</section>
-    </main>
-  </div>;
+  }, [qc]);
+  const list = useQuery({
+    queryKey: ['engagement-conversations', filter],
+    queryFn: () =>
+      api<Conversation[]>(`engagement/conversations${filter === 'all' ? '' : `?status=${filter}`}`)
+  });
+  const detail = useQuery({
+    queryKey: ['engagement-conversation', selected],
+    queryFn: () => api<Detail>(`engagement/conversations/${selected}`),
+    enabled: !!selected
+  });
+  const action = useMutation({
+    mutationFn: ({ path, body }: { path: string; body: unknown }) =>
+      api(path, { method: 'POST', body }),
+    onSuccess: () => {
+      setText('');
+      qc.invalidateQueries({ queryKey: ['engagement-conversations'] });
+      qc.invalidateQueries({ queryKey: ['engagement-conversation', selected] });
+    }
+  });
+  const c = detail.data;
+  const send = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selected && text.trim() && c?.handover_mode === 'human')
+      action.mutate({
+        path: `engagement/conversations/${selected}/messages`,
+        body: { content: text.trim() }
+      });
+  };
+  return (
+    <div className="flex h-[calc(100vh-8rem)] min-h-0 flex-col gap-4 overflow-hidden">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-5 py-3">
+        <div>
+          <h1 className="text-lg font-semibold">Hộp thư CSKH</h1>
+          <p className="text-xs text-muted-foreground">Chăm sóc khách hàng</p>
+        </div>
+        <div className="flex gap-1 rounded-xl bg-muted/60 p-1">
+          {filters.map((f) => (
+            <button
+              key={f.value}
+              onClick={() => setFilter(f.value)}
+              className={`rounded-lg px-3 py-1.5 text-xs ${filter === f.value ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </header>
+      <main className="grid min-h-0 flex-1 overflow-hidden rounded-2xl border bg-card lg:grid-cols-[330px_minmax(0,1fr)]">
+        <aside className="flex min-h-0 flex-col overflow-hidden border-b lg:border-r">
+          <div className="shrink-0 border-b px-4 py-3">
+            <h2 className="font-semibold">Hội thoại</h2>
+            <p className="text-xs text-muted-foreground">Tin nhắn gần đây</p>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {list.data?.map((x) => (
+              <button
+                key={x.id}
+                onClick={() => setSelected(x.id)}
+                className={`w-full border-b px-4 py-4 text-left hover:bg-muted/50 ${selected === x.id ? 'border-l-2 border-l-primary bg-primary/5' : ''}`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="truncate text-sm font-semibold">
+                    {x.user_ref || 'Khách ẩn danh'}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-[10px] text-muted-foreground">{fmt(x.updated_at)}</span>
+                    <span title={statusLabel[x.status]} aria-label={statusLabel[x.status]} className={`size-2.5 rounded-full ${statusClass[x.status]}`} />
+                  </div>
+                </div>
+                <div className="mt-2 flex min-w-0 items-center gap-2">
+                  <div className="mt-2 flex items-center gap-2">
+                    <ChannelBadge channel={x.channel} />
+                    <span className="truncate text-xs text-muted-foreground">
+                      {x.latest_message || x.last_message || x.preview || 'Chưa có tin nhắn'}
+                    </span>
+                    <span className="hidden text-xs text-muted-foreground">
+                      {x.handover_mode === 'human' ? 'Nhân viên' : 'Bot'}
+                    </span>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </aside>
+        <section className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-muted/10">
+          {!c ? (
+            <div className="m-auto text-center">
+              <div className="text-3xl">💬</div>
+              <h2 className="mt-3 font-semibold">Chọn một hội thoại</h2>
+            </div>
+          ) : (
+            <>
+              <div className="shrink-0 border-b bg-card px-5 py-3">
+                <h2 className="font-semibold">{c.user_ref || 'Khách ẩn danh'}</h2>
+                <div className="text-xs text-muted-foreground">
+                  <span className="flex items-center gap-2">
+                    <ChannelBadge channel={c.channel} />
+                    <span>{c.collection_slug}</span>
+                  </span>
+                </div>
+                <span
+                  title={statusLabel[c.status]}
+                  aria-label={statusLabel[c.status]}
+                  className={`mt-2 inline-block size-2.5 rounded-full ${statusClass[c.status]}`}
+                />
+              </div>
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
+                {c.messages.map((m) => (
+                  <div key={m.id} className="space-y-2">
+                    {m.query && <Bubble text={m.query} label="Khách hàng" kind="customer" />}
+                    {m.answer && (
+                      <Bubble
+                        text={m.answer}
+                        label={m.sender_type === 'agent' ? 'Nhân viên' : 'Chatbot'}
+                        kind={m.sender_type === 'agent' ? 'agent' : 'bot'}
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+              <form onSubmit={send} className="shrink-0 border-t bg-card p-4">
+                <div className="flex gap-2">
+                  <textarea
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    className="min-h-11 flex-1 rounded-xl border px-3 py-2.5 text-sm"
+                    placeholder="Nhập tin nhắn cho khách hàng..."
+                  />
+                  <button
+                    disabled={!text.trim() || action.isPending}
+                    className="rounded-xl bg-primary px-5 text-sm text-primary-foreground disabled:opacity-40"
+                  >
+                    Gửi
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
+        </section>
+      </main>
+    </div>
+  );
 }
-
-
-

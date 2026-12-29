@@ -15,7 +15,7 @@ export class EngagementService {
   private tenant() { return currentTenant(); }
   async conversations(q: Record<string, unknown>) {
     const t = this.tenant(); const status = typeof q.status === 'string' ? q.status : null;
-    const r = await this.pool.query(`SELECT c.*, u.name AS assigned_user FROM chat_conversations c LEFT JOIN users u ON u.id=c.assigned_user_id JOIN collections k ON k.slug=c.collection_slug WHERE ($1::uuid IS NULL OR k.tenant_id=$1) AND ($2::text IS NULL OR c.status=$2) ORDER BY c.updated_at DESC LIMIT 100`, [t,status]);
+    const r = await this.pool.query(`SELECT c.*, u.name AS assigned_user, lm.latest_message, lm.last_message_sender FROM chat_conversations c LEFT JOIN users u ON u.id=c.assigned_user_id JOIN collections k ON k.slug=c.collection_slug LEFT JOIN LATERAL (SELECT COALESCE(NULLIF(m.answer,''), m.query) AS latest_message, m.sender_type AS last_message_sender FROM chat_messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) lm ON TRUE WHERE ($1::uuid IS NULL OR k.tenant_id=$1) AND ($2::text IS NULL OR c.status=$2) ORDER BY c.updated_at DESC LIMIT 100`, [t,status]);
     return r.rows;
   }
   async conversation(id: string) { const r=await this.pool.query(`SELECT * FROM chat_conversations WHERE id=$1 AND ${tenantScope('collection_slug')}`,[id]); if(!r.rowCount) throw new NotFoundException('Không tìm thấy hội thoại'); const m=await this.pool.query('SELECT * FROM chat_messages WHERE conversation_id=$1 ORDER BY created_at',[id]); return {...r.rows[0],messages:m.rows}; }

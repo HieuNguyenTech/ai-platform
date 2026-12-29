@@ -312,6 +312,18 @@ export class ChatService {
       );
       return { id, difyConversationId: null as string | null };
     }
+    const existing = await this.pool.query(
+      `SELECT id, dify_conversation_id FROM chat_conversations
+       WHERE collection_slug=$1 AND user_ref=$2 AND channel=$3 AND status <> 'closed'
+       ORDER BY updated_at DESC LIMIT 1`,
+      [args.slug, args.userRef, args.channel],
+    );
+    if (existing.rows[0]) {
+      return {
+        id: existing.rows[0].id as string,
+        difyConversationId: existing.rows[0].dify_conversation_id as string | null,
+      };
+    }
     const id = randomUUID();
     await this.pool.query(
       `INSERT INTO chat_conversations (id, collection_slug, user_ref, channel, origin) VALUES ($1,$2,$3,$4,$5)`,
