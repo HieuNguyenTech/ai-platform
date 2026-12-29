@@ -101,6 +101,7 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
   const [avatarUrl, setAvatarUrl] = useState(w.avatarUrl ?? '');
   const [title, setTitle] = useState(w.title ?? '');
   const [subtitle, setSubtitle] = useState(w.subtitle ?? '');
+  const [suggestions, setSuggestions] = useState<string[]>(w.suggestions?.length ? w.suggestions : ['']);
   const key = ['chat-settings', settings.slug];
   const path = `collections/${encodeURIComponent(settings.slug)}/chat`;
 
@@ -145,18 +146,13 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
         avatarUrl,
         greeting: text('greeting'),
         placeholder: text('placeholder'),
-        suggestions: text('suggestions')
-          .split('\n')
-          .map((x) => x.trim())
-          .filter(Boolean),
+        suggestions: suggestions.map((x) => x.trim()).filter(Boolean),
         followUps,
         color,
         position: f.get('position') === 'left' ? 'left' : 'right'
       }
     });
   }
-
-  const shownTitle = title || settings.name;
 
   return (
     <form onSubmit={submit} onInput={() => setDirty(true)} className={cn('grid gap-4', hidden && 'hidden')}>
@@ -247,7 +243,6 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
           </TabsContent>
 
           <TabsContent value='look' keepMounted className='bg-card grid gap-6 rounded-[var(--console-radius-card)] border p-5'>
-            <WidgetPreview title={shownTitle} subtitle={subtitle || DEFAULT_SUBTITLE} avatarUrl={avatarUrl} color={color} />
 
             <Section title='Nhận diện bot'>
               <FormField label='Ảnh đại diện' optional>
@@ -268,13 +263,19 @@ export function ChatSettingsForm({ settings, hidden }: { settings: ChatSettings;
                 <Textarea id='greeting' name='greeting' rows={2} defaultValue={w.greeting} placeholder='Xin chào! Tôi có thể giúp gì cho bạn?' />
               </FormField>
               <FormField label='Câu hỏi gợi ý' htmlFor='suggestions' optional hint='Mỗi dòng một câu, tối đa 6. Hiện thành nút bấm khi người dùng chưa hỏi gì.'>
-                <Textarea
-                  id='suggestions'
-                  name='suggestions'
-                  rows={3}
-                  defaultValue={w.suggestions?.join('\n')}
-                  placeholder={'Gieo mạ khi nào là tốt nhất?\nCách bón phân cho ngô?'}
-                />
+                <div className='grid gap-2'>
+                  {suggestions.map((suggestion, index) => (
+                    <div key={index} className='flex items-center gap-2'>
+                      <Input value={suggestion} placeholder={index === 0 ? 'Gieo mạ khi nào là tốt nhất?' : 'Nhập câu hỏi gợi ý...'} onChange={(e) => setSuggestions((items) => items.map((item, i) => i === index ? e.target.value : item))} maxLength={200} aria-label={`Câu hỏi gợi ý ${index + 1}`} />
+                      <Button type='button' variant='ghost' size='icon-sm' aria-label='Xóa câu hỏi gợi ý' onClick={() => setSuggestions((items) => items.length > 1 ? items.filter((_, i) => i !== index) : [''])}>
+                        <Icons.trash />
+                      </Button>
+                    </div>
+                  ))}
+                  <Button type='button' variant='outline' size='sm' className='w-fit' disabled={suggestions.length >= 6} onClick={() => setSuggestions((items) => [...items, ''])}>
+                    <Icons.add /> Thêm câu hỏi
+                  </Button>
+                </div>
               </FormField>
               <Label className='hover:bg-muted/50 flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-4 font-normal transition-colors'>
                 <span className='grid gap-0.5'>

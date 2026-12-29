@@ -3,7 +3,6 @@
 import { createContext, useCallback, useContext, useRef, useState } from 'react';
 import {
   AlertDialog,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -11,12 +10,14 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 type ConfirmOptions = {
   title: string;
   description?: React.ReactNode;
   confirmLabel?: string;
   destructive?: boolean;
+  requireText?: string;
 };
 
 const ConfirmContext = createContext<(o: ConfirmOptions) => Promise<boolean>>(async () => false);
@@ -28,10 +29,12 @@ export function useConfirm() {
 
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const [opts, setOpts] = useState<ConfirmOptions | null>(null);
+  const [typedText, setTypedText] = useState('');
   const resolver = useRef<(v: boolean) => void>(undefined);
 
   const confirm = useCallback((o: ConfirmOptions) => {
     setOpts(o);
+    setTypedText('');
     return new Promise<boolean>((resolve) => {
       resolver.current = resolve;
     });
@@ -41,6 +44,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
     resolver.current?.(v);
     resolver.current = undefined;
     setOpts(null);
+    setTypedText('');
   };
 
   return (
@@ -52,9 +56,22 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             <AlertDialogTitle>{opts?.title}</AlertDialogTitle>
             {opts?.description && <AlertDialogDescription>{opts.description}</AlertDialogDescription>}
           </AlertDialogHeader>
+          {opts?.requireText && (
+            <Input autoFocus value={typedText} placeholder={opts.requireText} onChange={(e) => setTypedText(e.target.value)} />
+          )}
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => close(false)}>Hủy</AlertDialogCancel>
-            <Button variant={opts?.destructive ? 'destructive' : 'default'} onClick={() => close(true)}>
+            <Button
+              type='button'
+              variant='outline'
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                close(false);
+              }}
+            >
+              Hủy
+            </Button>
+            <Button variant={opts?.destructive ? 'destructive' : 'default'} disabled={!!opts?.requireText && typedText !== opts.requireText} onClick={() => close(true)}>
               {opts?.confirmLabel ?? 'Xác nhận'}
             </Button>
           </AlertDialogFooter>

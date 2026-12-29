@@ -48,6 +48,17 @@ export class AdminController {
     return result;
   }
 
+  @Delete('schedules/:scheduleId')
+  async deleteSchedule(@Param('scheduleId') id: string) {
+    if (!(await this.schedules.remove(id))) throw new NotFoundException();
+    return { ok: true };
+  }
+
+  @Get('schedules/:scheduleId/runs')
+  scheduleRuns(@Param('scheduleId') id: string) {
+    return this.schedules.runs(id);
+  }
+
   /** Tạo source mới. Secret chỉ hiển thị đúng một lần ở response này. */
   @Post('sources')
   async createSource(@Body() body: CreateSourceDto) {
@@ -67,6 +78,26 @@ export class AdminController {
   @Get('sources')
   listSources(@Query() q: Record<string, unknown>) {
     return this.sources.list(q);
+  }
+
+  @Put('sources/:id/status')
+  async updateSourceStatus(@Param('id') id: string, @Body() body: { status?: string }) {
+    const source = await this.sources.setStatus(id, body?.status);
+    if (!source) throw new NotFoundException();
+    return source;
+  }
+
+  @Put('sources/:id')
+  async renameSource(@Param('id') id: string, @Body() body: { name?: string }) {
+    const source = await this.sources.rename(id, body?.name);
+    if (!source) throw new NotFoundException();
+    return source;
+  }
+
+  @Delete('sources/:id')
+  async deleteSource(@Param('id') id: string) {
+    if (!(await this.sources.remove(id))) throw new NotFoundException();
+    return { ok: true };
   }
 
   /** Chi tiết nguồn + thông số để sinh tài liệu tích hợp (không gồm secret). */

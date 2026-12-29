@@ -20,6 +20,13 @@ export class CrawlScheduleService implements OnApplicationBootstrap, OnApplicati
 
   async save(sourceId: string, input: any) {
     const id = input.id || randomUUID();
+    if (input.id) {
+      const { rows } = await this.pool.query(
+        `UPDATE crawl_schedules SET enabled=$2, time=$3, days=$4, url=$5, max_pages=$6, ai_review=$7, review_prompt=$8, keep_daily_versions=$9, updated_at=NOW() WHERE id=$1 AND source_id=$10 RETURNING *`,
+        [id, input.enabled !== false, input.time || '02:00', input.days || 'daily', input.url, Math.min(30, Math.max(1, Number(input.maxPages) || 30)), input.aiReview !== false, input.reviewPrompt || null, input.keepDailyVersions !== false, sourceId]
+      );
+      return rows[0];
+    }
     const { rows } = await this.pool.query(
       `INSERT INTO crawl_schedules (id, source_id, enabled, time, days, url, max_pages, ai_review, review_prompt, keep_daily_versions, next_run_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())
@@ -31,7 +38,15 @@ export class CrawlScheduleService implements OnApplicationBootstrap, OnApplicati
 
   async list(sourceId: string) { return (await this.pool.query(`SELECT s.*, COUNT(r.id)::int AS run_count, MAX(r.started_at) AS last_run_at FROM crawl_schedules s LEFT JOIN crawl_schedule_runs r ON r.schedule_id=s.id WHERE s.source_id=$1 GROUP BY s.id ORDER BY s.created_at DESC`, [sourceId])).rows; }
 
+  async runs(scheduleId: string) {
+    return (await this.pool.query(`SELECT id, status, started_at, completed_at, result, error_message FROM crawl_schedule_runs WHERE schedule_id=$1 ORDER BY started_at DESC`, [scheduleId])).rows;
+  }
+
   async disable(id: string) { return (await this.pool.query(`UPDATE crawl_schedules SET enabled=FALSE, updated_at=NOW() WHERE id=$1 RETURNING *`, [id])).rows[0] ?? null; }
+
+  async remove(id: string) {
+    return (await this.pool.query(`DELETE FROM crawl_schedules WHERE id=$1`, [id])).rowCount > 0;
+  }
 
   private async tick() {
     if (this.busy) return;

@@ -291,10 +291,11 @@ function RememberedUsers({ slug }: { slug: string }) {
 }
 
 function ConfigDialog({ target, onClose }: { target: MemorySetting | null; onClose: () => void }) {
+  if (!target) return null;
   return (
-    <Dialog open={!!target} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className='max-h-[92vh] overflow-y-auto sm:max-w-2xl'>
-        {target && <ConfigForm key={target.slug} bot={target} onClose={onClose} />}
+        <ConfigForm key={target.slug} bot={target} onClose={onClose} />
       </DialogContent>
     </Dialog>
   );

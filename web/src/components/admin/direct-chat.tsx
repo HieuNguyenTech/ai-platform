@@ -206,8 +206,8 @@ export function DirectChatPanel({ slug, settings }: { slug: string; settings?: C
                 rows={1}
                 disabled={loading}
               />
-              <Button className='size-10 shrink-0 rounded-xl p-0 text-white' style={{ background: color }} onClick={() => void send()} disabled={loading || !value.trim()} aria-label='Gửi'>
-                <Icons.arrowRight className='size-4 -rotate-90' />
+              <Button className='h-10 min-h-10 w-10 min-w-10 shrink-0 rounded-full p-0 text-white shadow-sm hover:opacity-90' style={{ background: color }} onClick={() => void send()} disabled={loading || !value.trim()} aria-label='Gửi tin nhắn'>
+                <Icons.send className='size-4' />
               </Button>
             </div>
             <p className='text-muted-foreground mt-1.5 text-center text-[11px]'>Chat thử, có tính vào hạn mức và lịch sử hội thoại · Enter để gửi</p>

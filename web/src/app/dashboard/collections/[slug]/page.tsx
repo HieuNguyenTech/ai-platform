@@ -20,6 +20,7 @@ import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -31,6 +32,7 @@ import { ZaloConnectionForm } from '@/components/admin/zalo-connection-form';
 import { CodeBlock } from '@/components/admin/copy';
 import { FacebookConnectionForm } from '@/components/admin/facebook-connection-form';
 import { ChannelTabs, type ChannelTabValue } from '@/components/admin/channel-tabs';
+import { DirectChatPanel } from '@/components/admin/direct-chat';
 
 const CHAT_TAB_VALUES: string[] = CHAT_TABS.map((t) => t.value);
 
@@ -79,7 +81,7 @@ function Readiness({ steps, onGo }: { steps: Step[]; onGo: (tab: string) => void
   const done = steps.filter((s) => s.ok).length;
   const next = steps.findIndex((s) => !s.ok && !s.optional);
   return (
-    <Card className='gap-0 py-0'>
+    <Card className='border-border gap-0 py-0'>
       <div className='grid gap-3 border-b px-5 py-4'>
         <div className='flex items-baseline justify-between gap-3'>
           <h3 className='text-sm font-medium'>Mức sẵn sàng</h3>
@@ -132,6 +134,63 @@ function Readiness({ steps, onGo }: { steps: Step[]; onGo: (tab: string) => void
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+function ChatPreview({ settings }: { settings: ChatSettings }) {
+  const [message, setMessage] = useState('');
+  const [sentMessages, setSentMessages] = useState<string[]>([]);
+  const widget = settings.widget;
+  const color = widget.color ?? DEFAULT_COLOR;
+  return (
+    <Card className='flex min-h-0 flex-col overflow-hidden p-0 xl:sticky xl:top-0 xl:h-full'>
+      <div className='flex items-center gap-3 px-4 py-3 text-white' style={{ background: color }}>
+        <BotAvatar src={widget.avatarUrl} color={color} className='size-9 rounded-xl after:rounded-xl' />
+        <div className='min-w-0'>
+          <p className='truncate text-sm font-medium'>{widget.title || settings.name}</p>
+          <p className='truncate text-xs opacity-85'>{widget.subtitle || 'Trực tuyến'}</p>
+        </div>
+        <Button
+          type='button'
+          size='icon-xs'
+          variant='ghost'
+          className='ml-auto rounded-full text-white hover:bg-white/20 hover:text-white'
+          aria-label='Đặt lại cuộc trò chuyện'
+          title='Đặt lại cuộc trò chuyện'
+        >
+          <Icons.refresh />
+        </Button>
+      </div>
+      <div className='flex flex-1 flex-col justify-end gap-4 overflow-auto bg-muted/20 p-4'>
+        {sentMessages.map((sent, index) => (
+          <div key={`${sent}-${index}`} className='bg-primary text-primary-foreground ml-auto max-w-[85%] rounded-2xl rounded-br-sm px-3 py-2 text-sm'>
+            {sent}
+          </div>
+        ))}
+        <div className='flex items-end gap-2'>
+          <BotAvatar src={widget.avatarUrl} color={color} className='size-7 rounded-lg after:rounded-lg' />
+          <div className='bg-background max-w-[85%] rounded-2xl rounded-bl-md border px-3 py-2 text-sm'>
+            {widget.greeting || 'Xin chào! Tôi có thể giúp gì cho bạn?'}
+          </div>
+        </div>
+        {!!widget.suggestions?.length && (
+          <div className='flex flex-wrap gap-2'>
+            {widget.suggestions.slice(0, 3).map((suggestion) => (
+              <button key={suggestion} type='button' className='bg-background text-muted-foreground hover:text-foreground rounded-full border px-3 py-1.5 text-xs'>
+                {suggestion}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className='bg-background border-t p-3'>
+        <form className='border-input focus-within:ring-ring/50 flex items-center gap-2 rounded-full border px-2 py-1 focus-within:ring-2' onSubmit={(e) => { e.preventDefault(); if (!message.trim()) return; setSentMessages((items) => [...items, message.trim()]); setMessage(''); }}>
+          <Input size='sm' value={message} onChange={(e) => setMessage(e.target.value)} className='h-8 border-0 bg-transparent shadow-none focus-visible:ring-0' placeholder='Nhập câu hỏi...' />
+          <Button type='submit' size='icon-sm' className='rounded-full' disabled={!message.trim()} aria-label='Gửi tin nhắn'><Icons.send /></Button>
+        </form>
+        <p className='text-muted-foreground mt-2 text-center text-[11px]'>Bản xem trước chatbot</p>
+      </div>
     </Card>
   );
 }
@@ -202,7 +261,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
     <>
       {/* Từ xl: workspace cao đúng bằng màn hình, mỗi bên cuộn riêng nên khung chat luôn thấy trọn vẹn, không phải kéo trang. */}
       <div className='grid gap-6 xl:h-[calc(100dvh-var(--header-height)-5rem)] xl:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_400px]'>
-        <div className='flex min-w-0 flex-col gap-6 xl:-mr-2 xl:min-h-0 xl:overflow-y-auto xl:pr-2'>
+        <div className='flex min-w-0 flex-col gap-6 xl:min-h-0 xl:overflow-y-auto xl:pr-2'>
           <PageHeader
             title={
               c ? (
@@ -218,8 +277,8 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
             actions={c && <RowActions actions={actions(c)} />}
           />
           <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className='min-w-0 gap-5'>
-            <div className='bg-background sticky top-0 z-10 -mx-1 overflow-x-auto px-1'>
-              <TabsList variant='line' className='w-max border-b'>
+            <div className='bg-background sticky top-0 z-10 overflow-x-auto'>
+              <TabsList className='bg-muted/60 relative z-20 w-max min-w-full justify-start gap-1 rounded-xl border border-border p-1'>
                 <TabsTrigger value='overview'>Tổng quan</TabsTrigger>
                 <TabsTrigger value='data'>Dữ liệu</TabsTrigger>
                 <TabsTrigger value='memory'>Bộ nhớ</TabsTrigger>
@@ -242,19 +301,16 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
                   <div className='flex gap-2'><Button size='sm' onClick={() => setTab('chat')}>Chat thử</Button><Button size='sm' variant='outline' onClick={() => setTab('connect')}>Cấu hình</Button></div>
                 </div>
               </Card>
-              {c && s ? (
-                <Readiness steps={steps} onGo={setTab} />
-              ) : (
-                <Skeleton className='h-56 w-full rounded-xl' />
-              )}
-              <div className='grid gap-4 sm:grid-cols-2'>
+              <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4'>
                 <StatCard
+                  compact
                   label='Số bài đang đọc'
                   value={formatNumber(c?.matchingArticles)}
                   hint='Khớp các nguồn đã chọn'
                   loading={bot.isLoading}
                 />
                 <StatCard
+                  compact
                   label='Dung lượng'
                   value={formatBytes(s?.usedBytes)}
                   hint={
@@ -265,6 +321,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
                   loading={chat.isLoading}
                 />
                 <StatCard
+                  compact
                   tone={s?.chatEnabled ? 'success' : 'neutral'}
                   label='Chat'
                   value={s ? (s.chatEnabled ? 'Đang bật' : 'Đang tắt') : '—'}
@@ -272,11 +329,17 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
                   loading={chat.isLoading}
                 />
                 <StatCard
+                  compact
                   label='Cập nhật'
                   value={c ? formatRelative(c.updatedAt) : '—'}
                   loading={bot.isLoading}
                 />
               </div>
+              {c && s ? (
+                <Readiness steps={steps} onGo={setTab} />
+              ) : (
+                <Skeleton className='h-56 w-full rounded-xl' />
+              )}
               {s && (
                 <Card className='hidden flex-row items-center gap-3 p-4'>
                   <BotAvatar
@@ -339,6 +402,10 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
             )}
           </Tabs>
         </div>
+
+        <aside className='hidden min-h-0 xl:block'>
+          {s ? <DirectChatPanel slug={slug} settings={s} /> : <Skeleton className='h-full min-h-96 w-full rounded-xl' />}
+        </aside>
 
       </div>
 

@@ -76,7 +76,7 @@ export function FacebookConnectionForm({ slug }: { slug: string }) {
     mutationFn: () => api<{ ok: boolean; missing: string[]; error?: string; page?: { id: string; name?: string } }>(`engagement/channels/${id}/test`, { method: 'POST' }),
     onSuccess: (result) => result.ok
       ? toast.success(`Facebook OK: ${result.page?.name ?? result.page?.id ?? 'Page hợp lệ'}`)
-      : toast.error(result.error ?? `Thiếu: ${result.missing.join(', ')}`),
+      : toast.error(result.error ?? (result.missing.length ? `Thiếu: ${result.missing.join(', ')}` : 'Facebook không xác thực được kết nối')),
     onError: (error) => toast.error((error as Error).message)
   });
 

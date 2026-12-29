@@ -8,6 +8,9 @@ import type { RowAction } from '@/components/admin/row-actions';
 import { SecretDialog } from '@/components/admin/secret-dialog';
 import { Icons } from '@/components/icons';
 import { api } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 
 /**
  * Thao tác dùng chung cho chatbot (cấp khóa Knowledge mới, xóa), dùng ở trang danh sách và trang chi tiết.
@@ -17,6 +20,8 @@ export function useCollectionActions({ onRemoved }: { onRemoved?: () => void } =
   const qc = useQueryClient();
   const confirm = useConfirm();
   const [secret, setSecret] = useState<{ key: string; slug: string } | null>(null);
+  const [deleting, setDeleting] = useState<{ slug: string; name: string } | null>(null);
+  const [deleteText, setDeleteText] = useState('');
 
   const rotate = useMutation({
     mutationFn: (slug: string) =>
@@ -30,6 +35,8 @@ export function useCollectionActions({ onRemoved }: { onRemoved?: () => void } =
     mutationFn: (slug: string) =>
       api(`collections/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
     onSuccess: () => {
+        setDeleting(null);
+        setDeleteText('');
       toast.success('Đã xóa chatbot');
       onRemoved?.();
     },
@@ -60,16 +67,8 @@ export function useCollectionActions({ onRemoved }: { onRemoved?: () => void } =
       icon: Icons.trash,
       destructive: true,
       onClick: async () => {
-        if (
-          await confirm({
-            title: `Xóa chatbot “${c.name}”?`,
-            description:
-              'Dify, widget và các hệ thống đang dùng khóa của chatbot này sẽ ngừng hoạt động. Dữ liệu bài viết không bị xóa.',
-            confirmLabel: 'Xóa',
-            destructive: true
-          })
-        )
-          remove.mutate(c.slug);
+        setDeleteText('');
+        setDeleting(c);
       }
     }
   ];
@@ -99,5 +98,26 @@ export function useCollectionActions({ onRemoved }: { onRemoved?: () => void } =
     />
   );
 
-  return { actions, dialog };
+  const deleteDialog = (
+    <Dialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Xóa chatbot “{deleting?.name}”?</DialogTitle>
+          <DialogDescription className='space-y-2'>
+            <span className='block'>Bạn sắp xóa chatbot này khỏi hệ thống.</span>
+            <span className='block'>Các cấu hình Dify, widget và kết nối của chatbot sẽ bị ngừng hoạt động. Dữ liệu bài viết gốc không bị xóa.</span>
+            <span className='block font-medium text-destructive'>Thao tác này không thể hoàn tác.</span>
+            <span className='block'>Nhập chính xác tên chatbot <strong className='text-foreground font-semibold'>{deleting?.name}</strong> vào ô bên dưới để xác nhận.</span>
+          </DialogDescription>
+        </DialogHeader>
+        <Input autoFocus value={deleteText} placeholder={deleting?.name} onChange={(e) => setDeleteText(e.target.value)} />
+        <DialogFooter>
+          <Button variant='outline' onClick={() => setDeleting(null)}>Hủy</Button>
+          <Button variant='destructive' disabled={!deleting || deleteText !== deleting.name || remove.isPending} onClick={() => deleting && remove.mutate(deleting.slug)}>Xóa</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+
+  return { actions, dialog: <>{dialog}{deleteDialog}</> };
 }

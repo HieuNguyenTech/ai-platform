@@ -11,6 +11,7 @@ import { useListParams } from '@/hooks/use-list-params';
 import { FormField } from '@/components/admin/form-field';
 import { PageHeader } from '@/components/admin/page-header';
 import { SecretDialog } from '@/components/admin/secret-dialog';
+import { RowActions } from '@/components/admin/row-actions';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,10 @@ export default function SourcesPage() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<{ sourceId: string; secret: string } | null>(null);
+  const [deleting, setDeleting] = useState<Source | null>(null);
+  const [deleteText, setDeleteText] = useState('');
+  const [editing, setEditing] = useState<Source | null>(null);
+  const [editName, setEditName] = useState('');
   const list = useListParams({ filterKeys: ['status'] });
   const sources = useQuery({
     queryKey: ['sources', list.query],
@@ -40,6 +45,21 @@ export default function SourcesPage() {
     },
     onError: (e) => toast.error(e.message),
     onSettled: () => qc.invalidateQueries({ queryKey: ['sources'] })
+  });
+  const changeStatus = useMutation({
+    mutationFn: (s: Source) => api(`sources/${encodeURIComponent(s.sourceId)}/status`, { method: 'PUT', body: { status: s.status === 'active' ? 'disabled' : 'active' } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['sources'] }),
+    onError: (e) => toast.error(e.message)
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => api(`sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onSuccess: () => { setDeleting(null); setDeleteText(''); toast.success('Đã xóa nguồn'); qc.invalidateQueries({ queryKey: ['sources'] }); },
+    onError: (e) => toast.error(e.message)
+  });
+  const rename = useMutation({
+    mutationFn: (source: Source) => api(`sources/${encodeURIComponent(source.sourceId)}`, { method: 'PUT', body: { name: editName.trim() } }),
+    onSuccess: () => { setEditing(null); toast.success('Đã cập nhật tên nguồn'); qc.invalidateQueries({ queryKey: ['sources'] }); },
+    onError: (e) => toast.error(e.message)
   });
 
   const addButton = (
@@ -64,7 +84,6 @@ export default function SourcesPage() {
         loading={sources.isLoading}
         error={sources.error}
         rowKey={(s) => s.sourceId}
-        onRowClick={(s) => router.push(`/dashboard/sources/${encodeURIComponent(s.sourceId)}`)}
         searchPlaceholder='Tìm tên hoặc mã nguồn…'
         filters={
           <FilterSelect
@@ -86,16 +105,12 @@ export default function SourcesPage() {
         columns={[
           {
             id: 'name',
-            header: 'Nguồn',
+            header: 'Tên nguồn',
             sortKey: 'name',
             hideable: false,
-            cell: (s) => (
-              <div className='grid'>
-                <span className='font-medium'>{s.name}</span>
-                <span className='text-muted-foreground font-mono text-xs'>{s.sourceId}</span>
-              </div>
-            )
+            cell: (s) => <Link className='font-medium hover:underline' href={`/dashboard/sources/${encodeURIComponent(s.sourceId)}`} onClick={(e) => e.stopPropagation()}>{s.name}</Link>
           },
+          { id: 'sourceId', header: 'Mã nguồn', sortKey: 'sourceId', cell: (s) => <span>{s.sourceId}</span> },
           { id: 'articles', header: 'Số bài', sortKey: 'articles', align: 'right', cell: (s) => formatNumber(s.articleCount) },
           { id: 'size', header: 'Dung lượng', sortKey: 'size', align: 'right', cell: (s) => (s.storageLimitBytes ? `${formatBytes(s.sizeBytes)} / ${formatBytes(s.storageLimitBytes)}` : formatBytes(s.sizeBytes)) },
           { id: 'status', header: 'Trạng thái', cell: (s) => <StatusBadge status={s.status} /> },
@@ -105,12 +120,13 @@ export default function SourcesPage() {
             header: '',
             hideable: false,
             align: 'right',
-            cell: (s) => (
-              <Button size='sm' variant='ghost' nativeButton={false} render={<Link href={`/dashboard/sources/${encodeURIComponent(s.sourceId)}`} />}>
-                Chi tiết
-                <Icons.chevronRight />
-              </Button>
-            )
+            cell: (s) => <RowActions actions={[
+              { label: 'Chi tiết', icon: Icons.chevronRight, onClick: () => router.push(`/dashboard/sources/${encodeURIComponent(s.sourceId)}`) },
+              { label: 'Sửa', icon: Icons.edit, onClick: () => { setEditName(s.name); setEditing(s); } },
+              { label: s.status === 'active' ? 'Ngừng hoạt động' : 'Kích hoạt', onClick: () => changeStatus.mutate(s) },
+              'separator',
+              { label: 'Xóa nguồn', icon: Icons.trash, destructive: true, onClick: () => { setDeleteText(''); setDeleting(s); } }
+            ]} />
           }
         ]}
       />
@@ -121,6 +137,20 @@ export default function SourcesPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!deleting} onOpenChange={(value) => !value && setDeleting(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Xóa nguồn dữ liệu</DialogTitle><DialogDescription>Nhập chính xác mã nguồn <b>{deleting?.sourceId}</b> để xác nhận.</DialogDescription></DialogHeader>
+          <Input value={deleteText} onChange={(e) => setDeleteText(e.target.value)} placeholder={deleting?.sourceId} />
+          <DialogFooter><Button variant='outline' onClick={() => setDeleting(null)}>Hủy</Button><Button variant='destructive' disabled={!deleting || deleteText !== deleting.sourceId || remove.isPending} onClick={() => deleting && remove.mutate(deleting.sourceId)}>Xóa nguồn</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!editing} onOpenChange={(value) => !value && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Sửa tên nguồn</DialogTitle><DialogDescription>Mã nguồn <b>{editing?.sourceId}</b> không thể thay đổi.</DialogDescription></DialogHeader>
+          <Input value={editName} onChange={(e) => setEditName(e.target.value)} autoFocus />
+          <DialogFooter><Button variant='outline' onClick={() => setEditing(null)}>Hủy</Button><Button disabled={!editName.trim() || rename.isPending} onClick={() => editing && rename.mutate(editing)}>Lưu</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <SecretDialog
         title='Đã tạo nguồn'
         description='Secret HMAC dùng để ký mọi request từ hệ thống nguồn.'

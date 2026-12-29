@@ -45,6 +45,7 @@ import {
   IconFolder,
   IconGripVertical,
   IconHelpCircle,
+  IconInbox,
   IconInfoCircle,
   IconItalic,
   IconLayoutDashboard,
@@ -198,6 +199,7 @@ export const Icons = {
 
   // Communication
   chat: IconMessage,
+  inbox: IconInbox,
   notification: IconBell,
   phone: IconPhone,
   printer: IconPrinter,

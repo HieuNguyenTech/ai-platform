@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { DataTable } from '@/components/data-table/data-table';
@@ -9,37 +9,32 @@ import { useListParams } from '@/hooks/use-list-params';
 import { PageHeader } from '@/components/admin/page-header';
 import { RowActions } from '@/components/admin/row-actions';
 import { useCollectionActions } from '@/components/admin/collection-actions';
+import { CollectionForm } from '@/components/admin/collection-form';
+import { SecretDialog } from '@/components/admin/secret-dialog';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { api, type Collection, type CollectionRules, type Paginated } from '@/lib/api';
-import { formatNumber, formatRelative } from '@/lib/format';
+import { formatDate, formatNumber, formatRelative } from '@/lib/format';
+import { useState } from 'react';
 
 const RULE_FIELDS: { key: keyof CollectionRules; label: string; placeholder: string }[] = [
   { key: 'sourceIds', label: 'Nguồn', placeholder: 'gst-cms, shop' },
-  { key: 'sourceTypes', label: 'Loại nội dung', placeholder: 'article' },
-  { key: 'languages', label: 'Ngôn ngữ', placeholder: 'vi, en' },
-  { key: 'categories', label: 'Danh mục', placeholder: 'Quy trình canh tác' },
-  { key: 'tags', label: 'Thẻ', placeholder: 'lúa, ngô' }
 ];
 
 /** Hiện nguồn được đọc. Luật cũ có thêm bộ lọc khác vẫn hiện ra, cho tới khi lưu lại chatbot. */
-function RulesSummary({ rules }: { rules: CollectionRules }) {
-  const parts = RULE_FIELDS.filter((f) => rules[f.key]?.length);
-  if (!parts.length) return <span className='text-muted-foreground'>Tất cả nguồn</span>;
-  return (
-    <div className='flex flex-wrap gap-1'>
-      {parts.map((f) => (
-        <span key={f.key} className='bg-muted rounded-[var(--console-radius-control)] px-1.5 py-0.5 text-xs'>
-          <span className='text-muted-foreground'>{f.label}:</span> {rules[f.key]!.join(', ')}
-        </span>
-      ))}
-    </div>
-  );
+function RuleValues({ rules, field }: { rules: CollectionRules; field: keyof CollectionRules }) {
+  const values = rules[field];
+  if (!values?.length) return <span className='text-muted-foreground'>Tất cả</span>;
+  return <span className='block max-w-44 truncate' title={values.join(', ')}>{values.join(', ')}</span>;
 }
 
 export default function CollectionsPage() {
   const router = useRouter();
+  const qc = useQueryClient();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [created, setCreated] = useState<{ slug: string; key: string } | null>(null);
   const { actions, dialog } = useCollectionActions();
   const params = useListParams({ filterKeys: ['chat'] });
   const list = useQuery({
@@ -49,7 +44,7 @@ export default function CollectionsPage() {
   });
 
   const addButton = (
-    <Button nativeButton={false} render={<Link href='/dashboard/collections/new' />}>
+    <Button onClick={() => setCreateOpen(true)}>
       <Icons.add />
       Thêm chatbot
     </Button>
@@ -69,7 +64,6 @@ export default function CollectionsPage() {
         loading={list.isLoading}
         error={list.error}
         rowKey={(c) => c.slug}
-        onRowClick={(c) => router.push(`/dashboard/collections/${encodeURIComponent(c.slug)}`)}
         searchPlaceholder='Tìm tên hoặc slug'
         filters={
           <FilterSelect
@@ -94,48 +88,99 @@ export default function CollectionsPage() {
             header: 'Chatbot',
             sortKey: 'name',
             hideable: false,
+            className: 'w-[22%] min-w-56',
             cell: (c) => (
-              <div className='grid'>
-                <span className='font-medium'>{c.name}</span>
-                <span className='text-muted-foreground font-mono text-xs'>{c.slug}</span>
-              </div>
+              <Link
+                href={`/dashboard/collections/${encodeURIComponent(c.slug)}`}
+                className='font-medium truncate hover:underline'
+                onClick={(e) => e.stopPropagation()}
+              >
+                {c.name}
+              </Link>
             )
           },
-          {
-            id: 'rules',
-            header: 'Nguồn được đọc',
-            className: 'max-w-80 whitespace-normal',
-            cell: (c) => <RulesSummary rules={c.rules} />
-          },
+          ...RULE_FIELDS.map((field) => ({
+            id: field.key,
+            header: field.label,
+            className: 'w-[24%] min-w-48 max-w-64',
+            cell: (c: Collection) => <RuleValues rules={c.rules} field={field.key} />
+          })),
           {
             id: 'count',
-            header: 'Số bài',
-            align: 'right',
-            cell: (c) => <span className='tabular-nums'>{formatNumber(c.matchingArticles)}</span>
+            header: 'Số lượng tài liệu',
+            className: 'w-36 min-w-36 text-center',
+            cell: (c) => (
+              <span className='block text-center font-medium whitespace-nowrap tabular-nums'>
+                {formatNumber(c.matchingArticles)} bài viết
+              </span>
+            )
           },
           {
             id: 'chat',
             header: 'Chat',
+            className: 'w-28 min-w-28',
             cell: (c) => <StatusBadge status={c.chatEnabled ? 'enabled' : 'disabled'} />
+          },
+          {
+            id: 'created',
+            header: 'Ngày tạo',
+            sortKey: 'createdAt',
+            className: 'w-36 min-w-36',
+            cell: (c) => <span className='text-muted-foreground text-sm'>{formatDate(c.createdAt)}</span>
           },
           {
             id: 'updated',
             header: 'Cập nhật',
             sortKey: 'updatedAt',
-            cell: (c) => (
-              <span className='text-muted-foreground'>{formatRelative(c.updatedAt)}</span>
-            )
+            className: 'w-40 min-w-40',
+            cell: (c) => <span className='text-muted-foreground whitespace-nowrap'>{formatRelative(c.updatedAt)}</span>
           },
           {
             id: 'actions',
             header: '',
             hideable: false,
             align: 'right',
-            cell: (c) => <RowActions actions={actions(c)} />
+            className: 'w-14 min-w-14',
+            cell: (c) => (
+              <RowActions
+                actions={[
+                  {
+                    label: 'Xem chi tiết',
+                    icon: Icons.chevronRight,
+                    onClick: () => router.push(`/dashboard/collections/${encodeURIComponent(c.slug)}`)
+                  },
+                  'separator',
+                  ...actions(c)
+                ]}
+              />
+            )
           }
         ]}
       />
       {dialog}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-3xl'>
+          <DialogHeader>
+            <DialogTitle>Thêm chatbot</DialogTitle>
+          </DialogHeader>
+          <CollectionForm
+            current={null}
+            onCancel={() => setCreateOpen(false)}
+            onSaved={(r) => {
+              qc.invalidateQueries({ queryKey: ['collections'] });
+              setCreateOpen(false);
+              if (r.apiKey) setCreated({ slug: r.slug, key: r.apiKey });
+              else router.push(`/dashboard/collections/${encodeURIComponent(r.slug)}`);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+      <SecretDialog
+        title='Khóa Knowledge của chatbot'
+        description='Chỉ hiển thị một lần. Dùng cho Dify và máy chủ gọi API chat.'
+        value={created?.key ?? null}
+        onClose={() => created && router.push(`/dashboard/collections/${encodeURIComponent(created.slug)}`)}
+      />
     </>
   );
 }

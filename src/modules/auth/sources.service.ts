@@ -110,4 +110,24 @@ export class SourcesService {
     ]);
     return paginated(rows.rows, total.rows[0].n, p);
   }
+
+  async setStatus(sourceId: string, status?: string) {
+    if (status !== 'active' && status !== 'disabled') return null;
+    const { rows } = await this.pool.query(`UPDATE sources SET status=$2 WHERE source_id=$1 RETURNING source_id AS "sourceId", name, status`, [sourceId, status]);
+    keyCache.clear();
+    return rows[0] ?? null;
+  }
+
+  async rename(sourceId: string, name?: string) {
+    const value = typeof name === 'string' ? name.trim() : '';
+    if (!value) return null;
+    const { rows } = await this.pool.query(`UPDATE sources SET name=$2 WHERE source_id=$1 RETURNING source_id AS "sourceId", name, status`, [sourceId, value]);
+    return rows[0] ?? null;
+  }
+
+  async remove(sourceId: string) {
+    const { rowCount } = await this.pool.query(`DELETE FROM sources WHERE source_id=$1`, [sourceId]);
+    keyCache.clear();
+    return !!rowCount;
+  }
 }

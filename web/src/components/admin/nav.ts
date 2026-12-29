@@ -21,8 +21,8 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'Chatbot',
     items: [
       { title: 'Chatbot', url: '/dashboard/collections', icon: Icons.robot },
-      { title: 'Hội thoại', url: '/dashboard/chat', icon: Icons.messages },
-      { title: 'Customer Engagement', url: '/dashboard/engagement', icon: Icons.messages },
+      { title: 'Lịch sử trò chuyện', url: '/dashboard/chat', icon: Icons.chat },
+      { title: 'Hộp thư khách hàng', url: '/dashboard/engagement', icon: Icons.inbox },
       { title: 'Chưa trả lời được', url: '/dashboard/unanswered', icon: Icons.help },
       { title: 'Câu hỏi gợi ý', url: '/dashboard/questions', icon: Icons.sparkles },
       { title: 'Huấn luyện bot', url: '/dashboard/training', icon: Icons.school },
