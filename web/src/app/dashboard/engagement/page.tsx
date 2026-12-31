@@ -22,7 +22,7 @@ type Message = {
   sender_type: string;
   created_at: string;
 };
-type Detail = Conversation & { messages: Message[] };
+type Detail = Conversation & { messages: Message[]; contact_id?: string | null };
 type Contact = { name?: string | null; metadata?: { avatarUrl?: string | null } | null };
 type PaginatedConversations = {
   data: Conversation[];
