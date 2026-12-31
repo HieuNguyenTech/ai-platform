@@ -14,6 +14,7 @@ type Conversation = {
   last_message?: string | null;
   preview?: string | null;
   last_message_sender?: string | null;
+  latest_at?: string | null;
 };
 type Message = {
   id: string;
@@ -238,7 +239,7 @@ export default function EngagementPage() {
                           {x.handover_mode === 'human' ? 'Nhân viên' : 'Bot'}
                         </span>
                         <span className="shrink-0 text-[10px] text-muted-foreground">
-                          · {fmtMessageTime(x.updated_at)}
+                          · {fmtMessageTime(x.latest_at || x.updated_at)}
                         </span>
                       </div>
                     </div>
@@ -358,5 +359,7 @@ export default function EngagementPage() {
     </div>
   );
 }
+
+
 
 
