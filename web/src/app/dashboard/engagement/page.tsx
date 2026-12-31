@@ -297,9 +297,11 @@ export default function EngagementPage() {
                 </button>
               </div>
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
-                {c.messages.map((m) => (
+                {c.messages.map((m, index) => {
+                  const repeatedQuery = !!m.query && !!m.answer && c.messages.slice(0, index).some((previous) => previous.query === m.query);
+                  return (
                   <div key={m.id} className="space-y-2">
-                    {m.query && (
+                    {m.query && !repeatedQuery && (
                       <Bubble
                         text={m.query}
                         label="Khách hàng"
@@ -316,7 +318,8 @@ export default function EngagementPage() {
                       />
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
               <form onSubmit={send} className="shrink-0 border-t bg-card p-4">
                 <div className="flex gap-2">
