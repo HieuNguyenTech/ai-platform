@@ -23,6 +23,7 @@ type Message = {
   created_at: string;
 };
 type Detail = Conversation & { messages: Message[] };
+type Contact = { name?: string | null; metadata?: { avatarUrl?: string | null } | null };
 type PaginatedConversations = {
   data: Conversation[];
   meta: { total: number; page: number; limit: number; totalPages: number };
@@ -125,6 +126,11 @@ export default function EngagementPage() {
     queryFn: () => api<Detail>(`engagement/conversations/${selected}`),
     enabled: !!selected
   });
+  const contact = useQuery({
+    queryKey: ['engagement-contact', detail.data?.contact_id],
+    queryFn: () => api<Contact>(`engagement/contacts/${detail.data?.contact_id}`),
+    enabled: !!detail.data?.contact_id
+  });
   const action = useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) =>
       api(path, { method: 'POST', body }),
@@ -135,6 +141,8 @@ export default function EngagementPage() {
     }
   });
   const c = detail.data;
+  const contactName = contact.data?.name || c?.user_ref || 'Khách ẩn danh';
+  const contactAvatar = contact.data?.metadata?.avatarUrl || null;
   const conversations = list.data?.pages.flatMap((page) => page.data) ?? [];
   const loadMore = (event: React.UIEvent<HTMLDivElement>) => {
     const element = event.currentTarget;
@@ -253,7 +261,7 @@ export default function EngagementPage() {
             <>
               <div className="flex shrink-0 items-center gap-3 border-b bg-card px-5 py-3">
                 <div className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-base font-semibold text-primary">
-                  {(c.user_ref || 'K').slice(0, 1).toUpperCase()}
+                  {contactAvatar ? <img src={contactAvatar} alt="" className="size-full rounded-full object-cover" /> : contactName.slice(0, 1).toUpperCase()}
                   <span
                     title={statusLabel[c.status]}
                     aria-label={statusLabel[c.status]}
