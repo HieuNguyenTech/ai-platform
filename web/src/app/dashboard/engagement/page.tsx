@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 type Conversation = {
@@ -104,6 +104,7 @@ export default function EngagementPage() {
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [text, setText] = useState('');
+  const messagesEndRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const ws = new WebSocket(
       process.env.NEXT_PUBLIC_WEBSOCKET_URL ||
@@ -144,6 +145,10 @@ export default function EngagementPage() {
   const c = detail.data;
   const contactName = contact.data?.name || c?.user_ref || 'Khách ẩn danh';
   const contactAvatar = contact.data?.metadata?.avatarUrl || null;
+  useEffect(() => {
+    if (!c) return;
+    requestAnimationFrame(() => messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' }));
+  }, [selected, c?.messages.length]);
   const conversations = list.data?.pages.flatMap((page) => page.data) ?? [];
   const loadMore = (event: React.UIEvent<HTMLDivElement>) => {
     const element = event.currentTarget;
@@ -329,6 +334,7 @@ export default function EngagementPage() {
                   </div>
                   );
                 })}
+                <div ref={messagesEndRef} />
               </div>
               <form onSubmit={send} className="shrink-0 border-t bg-card p-4">
                 <div className="flex gap-2">
