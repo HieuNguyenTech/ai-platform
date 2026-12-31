@@ -106,13 +106,31 @@ export default function EngagementPage() {
   const [text, setText] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const ws = new WebSocket(
-      process.env.NEXT_PUBLIC_WEBSOCKET_URL ||
-        'wss://api-platform.vietnamseed.com.vn/api/v1/admin/engagement/ws'
-    );
-    ws.onmessage = () => qc.invalidateQueries({ queryKey: ['engagement-conversations'] });
-    return () => ws.close();
-  }, [qc]);
+    let ws: WebSocket | null = null;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    const connect = () => {
+      if (stopped) return;
+      ws = new WebSocket(
+        process.env.NEXT_PUBLIC_WEBSOCKET_URL ||
+          'wss://api-platform.vietnamseed.com.vn/api/v1/admin/engagement/ws'
+      );
+      ws.onmessage = () => {
+        qc.invalidateQueries({ queryKey: ['engagement-conversations'] });
+        if (selected) qc.invalidateQueries({ queryKey: ['engagement-conversation', selected] });
+      };
+      ws.onclose = () => {
+        if (!stopped) retry = setTimeout(connect, 1500);
+      };
+      ws.onerror = () => ws?.close();
+    };
+    connect();
+    return () => {
+      stopped = true;
+      if (retry) clearTimeout(retry);
+      ws?.close();
+    };
+  }, [qc, selected]);
   const list = useInfiniteQuery({
     queryKey: ['engagement-conversations', filter, search],
     initialPageParam: 1,
