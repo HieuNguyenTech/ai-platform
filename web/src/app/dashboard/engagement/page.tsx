@@ -270,7 +270,7 @@ export default function EngagementPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-3">
-                    <h2 className="truncate font-semibold">{c.user_ref || 'Khách ẩn danh'}</h2>
+                    <h2 className="truncate font-semibold">{contactName}</h2>
                     <span className="hidden">
                       <ChannelBadge channel={c.channel} />
                     </span>
@@ -358,3 +358,5 @@ export default function EngagementPage() {
     </div>
   );
 }
+
+
