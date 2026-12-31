@@ -31,7 +31,7 @@ export interface ChatArgs {
   query: string;
   conversationId?: string;
   userRef: string;
-  channel: 'widget' | 'api';
+  channel: 'widget' | 'api' | 'facebook' | 'zalo';
   /** Prompt hệ thống của chatbot; có thì gửi sang Dify qua biến system_prompt. */
   systemPrompt?: string | null;
   /** Độ khớp tối thiểu để gắn dòng "Nguồn"; bỏ trống = mặc định. */
