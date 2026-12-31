@@ -29,6 +29,7 @@ export function FacebookConnectionForm({ slug }: { slug: string }) {
   const [appId, setAppId] = useState('');
   const [appSecret, setAppSecret] = useState('');
   const [pageToken, setPageToken] = useState('');
+  const [userToken, setUserToken] = useState('');
   const [verifyToken, setVerifyToken] = useState('');
   const [active, setActive] = useState(true);
 
@@ -47,6 +48,7 @@ export function FacebookConnectionForm({ slug }: { slug: string }) {
     setAppId(credentials.appId ?? '');
     setAppSecret(credentials.appSecret ?? '');
     setPageToken(credentials.pageAccessToken ?? '');
+    setUserToken(credentials.userAccessToken ?? '');
     setVerifyToken(credentials.verifyToken ?? '');
     setActive(current.active !== false);
   }, [current]);
@@ -59,7 +61,7 @@ export function FacebookConnectionForm({ slug }: { slug: string }) {
         name,
         externalAccountId: pageId,
         active,
-        credentials: JSON.stringify({ appId, appSecret, pageAccessToken: pageToken, verifyToken }),
+        credentials: JSON.stringify({ appId, appSecret, pageAccessToken: pageToken, userAccessToken: userToken, verifyToken }),
         settings: { collectionSlug: slug }
       }
     }),
@@ -93,7 +95,7 @@ export function FacebookConnectionForm({ slug }: { slug: string }) {
   function createNew() {
     setId('new');
     setVisible(true);
-    setName(''); setPageId(''); setAppId(''); setAppSecret(''); setPageToken(''); setVerifyToken('');
+    setName(''); setPageId(''); setAppId(''); setAppSecret(''); setPageToken(''); setUserToken(''); setVerifyToken('');
     setActive(true);
   }
 
@@ -121,8 +123,9 @@ export function FacebookConnectionForm({ slug }: { slug: string }) {
         <div className='mt-5 grid gap-4 sm:grid-cols-2'>
           {[
             ['Tên kết nối', name, setName, false], ['Page ID', pageId, setPageId, false], ['App ID', appId, setAppId, false],
-            ['App Secret', appSecret, setAppSecret, true], ['Page Access Token', pageToken, setPageToken, true], ['Verify Token', verifyToken, setVerifyToken, false]
+            ['App Secret', appSecret, setAppSecret, true], ['User Access Token (dùng để tự gia hạn)', userToken, setUserToken, true], ['Page Access Token', pageToken, setPageToken, true], ['Verify Token', verifyToken, setVerifyToken, false]
           ].map(([label, value, setter, secret]) => <label key={label as string} className='grid gap-1.5 text-sm'>{label as string}<input className={inputClass} required type={secret ? 'password' : 'text'} value={value as string} onChange={(event) => (setter as (value: string) => void)(event.target.value)} /></label>)}
+          <p className='text-muted-foreground text-xs sm:col-span-2'>User Access Token được dùng để tự động cấp lại Page Access Token khi token hiện tại hết hạn. Không chia sẻ token này ở frontend hoặc nơi công khai.</p>
           <div className='flex items-center justify-between rounded-xl border p-3 sm:col-span-2'><div><p className='text-sm font-medium'>Kích hoạt kết nối</p><p className='text-muted-foreground text-xs'>{active ? 'Đang bật' : 'Đang tắt'}</p></div><button type='button' role='switch' aria-checked={active} onClick={() => setActive((value) => !value)} className={`relative h-6 w-11 rounded-full ${active ? 'bg-primary' : 'bg-muted-foreground/30'}`}><span className={`absolute top-1 size-4 rounded-full bg-white shadow ${active ? 'left-6' : 'left-1'}`} /></button></div>
           <div className='flex flex-wrap gap-2 sm:col-span-2'><Button onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? 'Đang lưu...' : 'Lưu kết nối'}</Button>{current && <Button variant='outline' onClick={() => test.mutate()} disabled={test.isPending}>{test.isPending ? 'Đang kiểm tra...' : 'Test kết nối'}</Button>}{current && <Button variant='destructive' onClick={() => remove.mutate()}>Xóa kết nối</Button>}<Button variant='outline' onClick={() => setVisible(false)}>Đóng</Button></div>
         </div>
