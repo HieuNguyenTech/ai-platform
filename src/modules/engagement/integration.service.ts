@@ -12,6 +12,59 @@ export class EngagementService {
   constructor(@InjectPool() private readonly pool: Pool, private readonly gateway: EngagementGateway, private readonly chat: ChatService, private readonly settings: ChatSettingsService) {}
   private creds(v:string):any { try{return JSON.parse(decryptSecret(v));}catch{return {accessToken:decryptSecret(v)};} }
   private verify(h:string,a:string,d:string,t:string,s:string){const e=createHash('sha256').update(a+d+t+s).digest('hex');const x=h.trim().replace(/^mac\s*=\s*/i,'').trim();return x.length===e.length&&timingSafeEqual(Buffer.from(x),Buffer.from(e));}
+  private async facebookAction(uid:string, token:string, action:'typing_on'|'typing_off') {
+    const response = await fetch(`https://graph.facebook.com/v27.0/me/messages?access_token=${encodeURIComponent(token)}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ recipient: { id: uid }, sender_action: action })
+    });
+    const data:any = await response.json().catch(() => ({}));
+    if (!response.ok || data.error) console.warn('[FacebookTyping] failed', response.status, data.error ?? data);
+  }
+  async facebookWebhookV2(id:string, payload:any, signature?:string, rawBody?:Buffer) {
+    const c = (await this.pool.query(`SELECT * FROM channel_connections WHERE id=$1 AND channel='facebook' AND active`, [id])).rows[0];
+    if (!c) throw new BadRequestException('Facebook connection not found');
+    const cr = this.creds(c.credentials_enc);
+    const expected = `sha256=${createHmac('sha256', String(cr.appSecret ?? '')).update(rawBody ?? Buffer.from(JSON.stringify(payload))).digest('hex')}`;
+    if (!signature || signature !== expected) throw new UnauthorizedException('Facebook webhook signature không hợp lệ');
+    const token = String(cr.pageAccessToken ?? '');
+    for (const entry of payload?.entry ?? []) for (const event of entry.messaging ?? []) {
+      if (event.message?.is_echo) continue;
+      const uid = String(event.sender?.id ?? '');
+      const text = String(event.message?.text ?? '').trim();
+      if (!uid || !text || !c.collection_slug) continue;
+      const externalId = String(event.message?.mid ?? randomUUID());
+      const duplicate = await this.pool.query(`SELECT 1 FROM chat_messages WHERE channel='facebook' AND external_id=$1 LIMIT 1`, [externalId]);
+      if (duplicate.rowCount) continue;
+      let conversationId = (await this.pool.query(`SELECT id FROM chat_conversations WHERE collection_slug=$1 AND channel='facebook' AND user_ref=$2 AND status<>'closed' ORDER BY updated_at DESC LIMIT 1`, [c.collection_slug, uid])).rows[0]?.id;
+      if (!conversationId) {
+        conversationId = randomUUID();
+        await this.pool.query(`INSERT INTO chat_conversations(id,collection_slug,user_ref,channel) VALUES($1,$2,$3,'facebook')`, [conversationId, c.collection_slug, uid]);
+        this.gateway.publish({ type: 'conversation.created', conversationId });
+      }
+      await this.pool.query('UPDATE chat_conversations SET updated_at=NOW() WHERE id=$1', [conversationId]);
+      const runtime = await this.settings.runtime(c.collection_slug);
+      if (!runtime?.difyAppKey) continue;
+      await this.facebookAction(uid, token, 'typing_on');
+      let answer = '';
+      let messageId:string|null = null;
+      for await (const chunk of this.chat.chat({ slug:c.collection_slug, difyAppKey:runtime.difyAppKey, query:text, conversationId, userRef:uid, channel:'facebook', systemPrompt:runtime.systemPrompt, citationMinSimilarity:runtime.citationMinSimilarity, followUps:false }, new AbortController().signal)) {
+        if (chunk.type === 'done') {
+          messageId = chunk.messageId;
+          answer = (await this.pool.query('SELECT answer FROM chat_messages WHERE id=$1', [chunk.messageId])).rows[0]?.answer ?? '';
+        }
+      }
+      if (answer && token) {
+        const response = await fetch(`https://graph.facebook.com/v27.0/me/messages?access_token=${encodeURIComponent(token)}`, { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({recipient:{id:uid},message:{text:answer}}) });
+        const data:any = await response.json().catch(() => ({}));
+        if (!response.ok || data.error) console.warn('[FacebookMessage] send failed', response.status, data.error ?? data);
+      }
+      await this.facebookAction(uid, token, 'typing_off');
+      if (messageId) await this.pool.query(`UPDATE chat_messages SET external_id=$2,channel='facebook',sender_type='customer' WHERE id=$1`, [messageId, externalId]);
+      await this.syncFacebookProfile(uid, c, cr);
+      this.gateway.publish({ type:'message.created', conversationId });
+    }
+    return { ok:true };
+  }
   private async refreshFacebookPageToken(c:any, cr:any):Promise<any>{if(!cr.userAccessToken||!cr.appId||!cr.appSecret)return cr;const exchange=await fetch(`https://graph.facebook.com/v27.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${encodeURIComponent(String(cr.appId))}&client_secret=${encodeURIComponent(String(cr.appSecret))}&fb_exchange_token=${encodeURIComponent(String(cr.userAccessToken))}`);const exchanged:any=await exchange.json().catch(()=>({}));const userToken=String(exchanged.access_token??cr.userAccessToken);if(!userToken){console.warn('[FacebookToken] refresh failed',exchanged);return cr;}const pages=await fetch(`https://graph.facebook.com/v27.0/me/accounts?fields=id,access_token&access_token=${encodeURIComponent(userToken)}`);const pageData:any=await pages.json().catch(()=>({}));const page=pageData.data?.find((x:any)=>String(x.id)===String(c.external_account_id));if(!page?.access_token){console.warn('[FacebookToken] page token not found',pageData.error??pageData);return cr;}const next={...cr,userAccessToken:userToken,pageAccessToken:page.access_token};await this.pool.query('UPDATE channel_connections SET credentials_enc=$2,updated_at=NOW() WHERE id=$1',[c.id,encryptSecret(JSON.stringify(next))]);return next;}
   private async syncFacebookProfile(uid:string, c:any, cr:any){const identity=`facebook:${uid}`;const contact=(await this.pool.query(`SELECT c.id FROM contact_identities i JOIN contacts c ON c.id=i.contact_id WHERE i.channel='facebook' AND i.external_id=$1`,[identity])).rows[0];if(!contact)return;try{let response=await fetch(`https://graph.facebook.com/v27.0/${encodeURIComponent(uid)}?fields=id,first_name,last_name,profile_pic,name,picture&access_token=${encodeURIComponent(String(cr.pageAccessToken??''))}`);let data:any=await response.json().catch(()=>({}));if(response.status===400&&data.error?.code===190){cr=await this.refreshFacebookPageToken(c,cr);response=await fetch(`https://graph.facebook.com/v27.0/${encodeURIComponent(uid)}?fields=id,first_name,last_name,profile_pic,name,picture&access_token=${encodeURIComponent(String(cr.pageAccessToken??''))}`);data=await response.json().catch(()=>({}));}if(!response.ok||data.error){console.warn('[FacebookProfile] get profile failed',response.status,{error:data.error??data,uid});return;}const avatarUrl=String(data.profile_pic??data.picture?.data?.url??'');await this.pool.query(`UPDATE contacts SET name=COALESCE(NULLIF($2,''),name),metadata=metadata||$3::jsonb,updated_at=NOW() WHERE id=$1`,[contact.id,String(data.name??[data.first_name,data.last_name].filter(Boolean).join(' ')),JSON.stringify(avatarUrl?{avatarUrl,facebookId:String(data.id??uid)}:{facebookId:String(data.id??uid)})]);}catch(error){console.warn('[FacebookProfile] request failed',error instanceof Error?error.message:error);} }
   async facebookWebhook(id:string,p:any,sig?:string,rawBody?:Buffer){const c=(await this.pool.query(`SELECT * FROM channel_connections WHERE id=$1 AND channel='facebook' AND active`,[id])).rows[0];if(!c)throw new BadRequestException('Kết nối Facebook không tồn tại');const cr=this.creds(c.credentials_enc);const expected=`sha256=${createHmac('sha256',String(cr.appSecret??'')).update(rawBody??Buffer.from(JSON.stringify(p))).digest('hex')}`;if(!sig||sig!==expected)throw new UnauthorizedException('Facebook webhook signature không hợp lệ');for(const entry of p?.entry??[])for(const e of entry.messaging??[]){if(e.message?.is_echo)continue;const uid=String(e.sender?.id??'');const text=String(e.message?.text??'').trim();if(!uid||!text||!c.collection_slug)continue;const externalId=String(e.message?.mid??randomUUID());const seen=await this.pool.query('SELECT 1 FROM chat_messages WHERE channel=\'facebook\' AND external_id=$1 LIMIT 1',[externalId]);if(seen.rowCount)continue;let conv=(await this.pool.query(`SELECT id FROM chat_conversations WHERE collection_slug=$1 AND channel='facebook' AND user_ref=$2 AND status<>'closed' ORDER BY updated_at DESC LIMIT 1`,[c.collection_slug,uid])).rows[0]?.id;if(!conv){conv=randomUUID();await this.pool.query(`INSERT INTO chat_conversations(id,collection_slug,user_ref,channel) VALUES($1,$2,$3,'facebook')`,[conv,c.collection_slug,uid]);this.gateway.publish({type:'conversation.created',conversationId:conv});}await this.pool.query('UPDATE chat_conversations SET updated_at=NOW() WHERE id=$1',[conv]);const rt=await this.settings.runtime(c.collection_slug);if(!rt?.difyAppKey)continue;let answer='';let messageId:string|null=null;for await(const x of this.chat.chat({slug:c.collection_slug,difyAppKey:rt.difyAppKey,query:text,conversationId:conv,userRef:uid,channel:'facebook',systemPrompt:rt.systemPrompt,citationMinSimilarity:rt.citationMinSimilarity,followUps:false},new AbortController().signal))if(x.type==='done'){messageId=x.messageId;answer=(await this.pool.query('SELECT answer FROM chat_messages WHERE id=$1',[x.messageId])).rows[0]?.answer??'';}if(answer)await fetch(`https://graph.facebook.com/v20.0/me/messages?access_token=${encodeURIComponent(String(cr.pageAccessToken??''))}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({recipient:{id:uid},message:{text:answer}})});if(messageId)await this.pool.query('UPDATE chat_messages SET external_id=$2,channel=\'facebook\',sender_type=\'customer\' WHERE id=$1',[messageId,externalId]);await this.syncFacebookProfile(uid,c,cr);this.gateway.publish({type:'message.created',conversationId:conv});}return {ok:true};}
