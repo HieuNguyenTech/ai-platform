@@ -105,6 +105,11 @@ export default function EngagementPage() {
   const [search, setSearch] = useState('');
   const [text, setText] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const notifyTyping = (active: boolean) => {
+    if (!selected || c?.handover_mode !== 'human' || c.channel !== 'facebook') return;
+    void api(`engagement/conversations/${selected}/typing`, { method: 'POST', body: { active } });
+  };
   useEffect(() => {
     let ws: WebSocket | null = null;
     let retry: ReturnType<typeof setTimeout> | null = null;
@@ -358,7 +363,17 @@ export default function EngagementPage() {
                 <div className="flex gap-2">
                   <textarea
                     value={text}
-                    onChange={(e) => setText(e.target.value)}
+                    onChange={(e) => {
+                      setText(e.target.value);
+                      if (e.target.value.trim()) {
+                        notifyTyping(true);
+                        if (typingTimer.current) clearTimeout(typingTimer.current);
+                        typingTimer.current = setTimeout(() => notifyTyping(false), 12000);
+                      } else {
+                        if (typingTimer.current) clearTimeout(typingTimer.current);
+                        notifyTyping(false);
+                      }
+                    }}
                     disabled={c.status === 'closed' || c.handover_mode !== 'human'}
                     className="min-h-11 flex-1 rounded-xl border px-3 py-2.5 text-sm disabled:cursor-not-allowed disabled:bg-muted"
                     placeholder="Nhập tin nhắn cho khách hàng..."

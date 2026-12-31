@@ -8,6 +8,7 @@ export class EngagementController {
   @Get('conversations') conversations(@Query() q:Record<string,unknown>) { return this.service.conversations(q); }
   @Get('conversations/:id') conversation(@Param('id') id:string) { return this.service.conversation(id); }
   @Post('conversations/:id/messages') message(@Param('id') id:string,@Body() b:any,@Req() req:any) { return this.service.createMessage(id,{...b,userId:req.adminUser?.id}); }
+  @Post('conversations/:id/typing') typing(@Param('id') id:string,@Body() b:any) { return this.service.typing(id,b?.active !== false); }
   @Post('conversations/:id/handover') handover(@Param('id') id:string,@Body() b:any,@Req() req:any) { return this.service.handover(id,String(b?.mode??''),req.adminUser?.id??null,b?.reason); }
   @Post('conversations/:id/status') status(@Param('id') id:string,@Body() b:any,@Req() req:any) { return this.service.setStatus(id,String(b?.status??''),req.adminUser?.id??null); }
   @Get('conversations/:id/notes') notes(@Param('id') id:string) { return this.service.notes(id); }
